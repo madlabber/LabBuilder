@@ -37,6 +37,14 @@ ICON_FILES = {
     "ansible": "ansible.svg",
     "linux": "linux.svg",
     "ubuntu": "ubuntu.svg",
+    "centos": "centos.svg",
+    "stream": "stream.svg",
+    "rhel": "rhel.svg",
+    "rocky": "rocky.svg",
+    "alma": "alma.svg",
+    "oracle": "oracle_linux.svg",
+    "debian": "debian.svg",
+    "fedora": "fedora.svg",
     "vcenter": "vcenter.svg",
     "server_top": "server_top.svg",
     "server_card": "server_card.svg",
@@ -45,11 +53,23 @@ ICON_FILES = {
     "proxmox": "proxmox.svg",
     "xcpng": "rocket_gray.svg",
     "netapp": "netapp.svg",
-    "storagegrid": "storagegrid.svg",
+    "storagegrid": "object_storage.svg",
     "aiqum": "aiqum.svg",
     "ova": "ova.svg",
     "nutanix": "nutanix.svg",
 }
+
+
+def resolve_linux_icon(distro_val, icons_dict, icons_dir: Path):
+    # Use distro icon if distro is populated and an icon exists; otherwise fall back to linux
+    if distro_val:
+        key = str(distro_val).strip().lower()
+        if key in icons_dict and (icons_dir / icons_dict[key]).exists():
+            return key
+        for k in icons_dict:
+            if k in key and (icons_dir / icons_dict[k]).exists():
+                return k
+    return "linux"
 
 
 def load_svg_data_uri(icons_dir: Path, key: str):
@@ -364,7 +384,7 @@ def generate_diagram(yaml_path: Path, out_dir: Path, icons_dir: Path):
             hvars = hvars or {}
             merged = {**gvars, **hvars}
             host_lans = detect_connected_lans(hvars, gvars, total_lans)
-            bot_icon = "ubuntu" if grp_name == "ubuntu" else "linux"
+            bot_icon = resolve_linux_icon(merged.get("distro") or (grp_name if grp_name == "ubuntu" else ""), ICON_FILES, icons_dir)
             if is_truthy(merged.get("nested_virtualization")):
                 bottom_nodes.append({
                     "role": "hypervisor",
@@ -397,7 +417,8 @@ def generate_diagram(yaml_path: Path, out_dir: Path, icons_dir: Path):
             ovf_str = str(merged.get("ovf_file", merged.get("install_file", ""))).lower()
             is_ova = ovf_str.endswith(".ova") or grp_name == "ova"
             if grp_name == "vcenter" or "vcenter" in ovf_str:
-                disp = "VCSA" if hname.lower().startswith("vc") else hname
+                #disp = "VCSA" if hname.lower().startswith("vc") else hname
+                disp = hname
                 t_icon = "vcenter"
             elif grp_name == "aiqum" or "aiqum" in ovf_str:
                 disp = hname
