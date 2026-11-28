@@ -8,6 +8,10 @@
 # About 210 GB of RAM, as lab_hpevme (the Manager VM, once deployed, runs inside hvm01).
 all:
   hosts:
+    # The ONTAP sim's HA partner, built by cluster1-01 (vsims). Listed here only so post.yml moves
+    # it into the lab's vApp; no play builds it (DNS comes from cluster1-01's extra_dns_records).
+    # Remove once post.yml includes sim partners.
+    cluster1-02:
   vars:
     lab_name: lab_hpevme_manual
     lab_prefix: "{{ lab_name }}_"
