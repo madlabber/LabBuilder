@@ -370,13 +370,15 @@ all:
           # update_package: files/9171RC1_v_image.tgz
         vscsi-02:
           state: force
-          ovf_version: "9.16.1"
+          ovf_version: "9.19.1"
           ip_address:    192.168.0.142
           sys_serial_number: "408236-85-08"
-          update_package: files/9171RC1_v_image.tgz
+          #update_package: files/9171RC1_v_image.tgz
           disk_model: "vscsi"
-          shelf0_disk_size: 4096
-          shelf0_disk_count: 12
+          shelf0_disk_size: 40960
+          shelf0_disk_count: 6
+          bootargs:
+            - setenv bootarg.vsim.sfo.raid0=true
         demo3-01:
           partner:      "demo3-02"
           cluster_name: "demo3"
