@@ -67,6 +67,7 @@ all:
           ip_address: 192.168.0.40
           install_xrdp: true
           install_ansible: true
+          nested_virtualization: false
           extra_commands:
             - dnf config-manager --enable ol8_baseos_latest   
             - dnf install -y oracle-ovirt-release-45-el8

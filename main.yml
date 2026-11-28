@@ -193,21 +193,10 @@
         nutanix_lab_domain:     "{{lab_domain_name}}"
         nutanix_lan_prefix_len: "{{lab_lan1_netmask_cidr}}"
 
-# Prepare a freshly deployed vCenter: datacenter, cluster, ESXi hosts, datastore, installer ISOs
-# (roles/vsphere_prep). Used by stage 2 blueprints, which run inside a lab against its own vCenter.
-# Reads vcenter_* and esxi_* from mainvars; the ISOs to upload are `isos` (host var or -e).
+# Prepare a freshly deployed vCenter: datacenter, cluster, ESXi hosts, datastore, installer ISOs.
+# Used by stage 2 blueprints, which run inside a lab against its own vCenter (hosts: vsphere_prep).
 # Before the Windows servers, so a stage 2 blueprint can build Windows VMs in that vCenter.
-- name: Prepare vSphere
-  hosts: vsphere_prep
-  gather_facts: false
-  vars_files:
-    - defaults/main.yml
-    - "{{ mainvars }}"
-    - "{{ credentials }}"
-  tasks:
-    - include_role:
-        name: vsphere_prep
-      when: state | default('present') != 'absent'
+- import_playbook: playbooks/vsphere_prep.yml
 
 # Build Windows Server VMs
 - name: Build Windows Servers

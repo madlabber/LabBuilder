@@ -1,25 +1,35 @@
 all:
   hosts:
   vars:
-    lab_name: lab_shift
+    lab_name: "{{ (ansible_inventory_sources[0] | basename | splitext)[0] }}"
     lab_prefix: "{{ lab_name }}_"
     lab_password: "{{ default_lab_password }}"
     lab_vm_datastore: "{{ lab_name }}"
     lab_wan_portgroup: "{{ vm_network }}"
     lab_lan1_portgroup: "{{ lab_name }}_net1"
+    lab_lan2_portgroup: "{{ lab_name }}_net2"
     lab_lan1_netmask_cidr: "24"
     lab_lan1_netmask: "255.255.255.0"
     lab_lan1_gateway: "192.168.0.1"
-    lab_lan1_dns_ip: "192.168.0.1"
-    lab_domain_name:   "lab.local"
+    lab_lan1_dns_ip: "192.168.0.11"
+    lab_domain_name:   "lab.test"
     lab_domain_controller: "dc01"
   children:
     pfsense:
       hosts:
         gateway:
-          vm_network_wan: "{{lab_wan_portgroup}}"
-          vm_network_lan: "{{lab_lan1_portgroup}}"
-          config_xml_file: "files/pfsense/config.xml"
+          ip_address: 192.168.0.1
+          interfaces:
+            wan: "{{lab_wan_portgroup}}"
+            lan: "{{lab_lan1_portgroup}}"
+          lan:
+            address:      192.168.0.1
+            netmask_cidr: 24
+            domain:       "{{lab_domain_name}}"
+            dns_server:   192.168.0.11
+            dhcp_start:   192.168.0.150
+            dhcp_end:     192.168.0.200
+          rdp_jumphost:   192.168.0.11
     dc:
       hosts:
         dc01:
@@ -100,18 +110,27 @@ all:
       hosts:
         pve01:
           ip_address: 192.168.0.71
-        # pve02:
-        #   ip_address: 192.168.0.52
-        # pve03:
-        #   ip_address: 192.168.0.53
 
-    ontapselecteval:
+    vsims:
       hosts:
-        ots-01:  
-          ontap_version: "9.19.1"       
-          ovf_file: files/ONTAPSelect_standalone_9191_ESX_NODAR.ova  
-          ontap_deployment_option: ONTAPSelectSmall          
-          ontap_node_mgmt_ip:    192.168.0.111
-          ontap_cluster_name:    "ontap"
-          ontap_cluster_mgmt_ip: 192.168.0.101
-          vm_data_disk_gb:       1024
+        ontap9-01:
+          cluster_name: "ontap9"
+          cluster_mgmt_ip: 192.168.0.90
+          ip_address:      192.168.0.91
+      vars:
+          ovf_version:  "9.19.1"
+          disk_model: "vscsi"
+          shelf0_disk_size: 102400
+          shelf0_disk_count: 12
+          fake_ssd_disk_size: 102400
+          adp_enabled: "true"
+          extra_commands:
+            - storage disk assign -node ontap9-01 -auto
+            - storage aggregate auto-provision -nodes ontap9-01 -skip-confirmation
+            - sleep 60
+            - vserver create -vserver svm0 -aggregate ontap9_01_SSD_1 -rootvolume svm0_root -rootvolume-security-style unix
+            - vserver nfs create -vserver svm0 -v3 enabled -access true
+            - vserver export-policy rule create -vserver svm0 -policyname default -ruleindex 1 -protocol nfs3 -clientmatch 0.0.0.0/0 -rorule sys -rwrule sys -superuser sys
+            - network interface create -vserver svm0 -lif lif_nfs_01 -service-policy default-data-files -home-node ontap9-01 -home-port e0c -address 192.168.0.95 -netmask 255.255.255.0
+            - volume create -vserver svm0 -volume vmnfs01 -aggregate ontap9_01_SSD_1 -size 5500GB -space-guarantee none -is-space-reporting-logical true -is-space-enforcement-logical true -percent-snapshot-space 0 -junction-path /vmnfs01
+
