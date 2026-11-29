@@ -21,17 +21,36 @@
     - not base_iso_stat.stat.exists
     - not install_iso_stat.stat.exists
 
-# -indev, not -dev: with -dev, xorriso appends to the input and writes only the new session
-# (a 403 KB file). "replay" also fails on the Proxmox 9 ISO's hybrid GPT with xorriso 1.5.4
-# ("Overlapping GPT entries"); "keep" keeps the El Torito BIOS and UEFI boot images,
-# which is what a VM's CD drive boots from.
+# Copy the base ISO and append a session with the two files (xorriso -dev on the copy).
+# Appending leaves the original boot images where they are, so GRUB's BIOS boot stub,
+# whose boot info table points at the rest of GRUB, still works. Rewriting the ISO
+# (-indev/-outdev with "-boot_image any keep") moves the files without repatching that
+# table, and the VM hangs in the BIOS with a black screen. "replay" can't rewrite it either:
+# xorriso 1.5.4 fails on the Proxmox 9 ISO's hybrid GPT ("Overlapping GPT entries").
+# The work is done on a .tmp file, so a failed run can't leave a broken ISO to be reused.
+- name: Copy the base ISO
+  ansible.builtin.command: >
+    cp {{ playbook_dir }}/files/{{ install_iso }}
+       {{ playbook_dir }}/files/{{ autoinstall_iso }}.tmp
+  delegate_to: localhost
+  when:
+    - not install_iso_stat.stat.exists
+
 - name: Inject auto-installer-mode.toml into the iso file
   ansible.builtin.command: >
-    xorriso -indev {{ playbook_dir }}/files/{{install_iso}} \
-            -outdev {{ playbook_dir }}/files/{{autoinstall_iso}} \
-            -boot_image any keep \
-            -map {{role_path}}/files/auto-installer-mode.toml /auto-installer-mode.toml \
+    xorriso -dev {{ playbook_dir }}/files/{{ autoinstall_iso }}.tmp
+            -boot_image any keep
+            -map {{ role_path }}/files/auto-installer-mode.toml /auto-installer-mode.toml
             -map {{ role_path }}/files/proxmox-first-boot /proxmox-first-boot
+            -commit
   delegate_to: localhost
-  when: 
+  when:
+    - not install_iso_stat.stat.exists
+
+- name: Put the finished ISO in place
+  ansible.builtin.command: >
+    mv {{ playbook_dir }}/files/{{ autoinstall_iso }}.tmp
+       {{ playbook_dir }}/files/{{ autoinstall_iso }}
+  delegate_to: localhost
+  when:
     - not install_iso_stat.stat.exists
