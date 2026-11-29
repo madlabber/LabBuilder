@@ -2,7 +2,8 @@
 # When the target is an ESXi server the user configurable setting is not enforced
 # And all vars must be set during deploy, and deploy must power on the VM
 # otherwise the vars will not persist
-- community.vmware.vmware_deploy_ovf:
+- #community.vmware.vmware_deploy_ovf:
+- vmware_deploy_ovf:
     hostname: '{{ esxi_address }}'
     username: '{{ esxi_username }}'
     password: '{{ esxi_password }}'

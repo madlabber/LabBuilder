@@ -3,7 +3,7 @@
 # So in this scenario the user configurable vars are set during deploy_ovf
 # And the remaining vars are set with vmware_guest
 
-- community.vmware.vmware_deploy_ovf:
+- vmware_deploy_ovf:
     hostname: '{{ vcenter_address }}'
     username: '{{ vcenter_username }}'
     password: '{{ vcenter_password }}'
