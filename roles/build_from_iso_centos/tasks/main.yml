@@ -5,32 +5,50 @@
 - name: remove vm if state is absent or forced
   include_tasks: "{{host_type}}/absent.yml"
 
-- name: parse networks
-  include_tasks: "{{host_type}}/parse_networks.yml"
+- name: Check whether the VM already exists
+  community.vmware.vmware_guest_info:
+    hostname: '{{ vcenter_address }}'
+    username: '{{ vcenter_username }}'
+    password: '{{ vcenter_password }}'
+    validate_certs: no
+    datacenter: "{{ vcenter_datacenter }}"
+    name: '{{ vm_name }}'
+  delegate_to: localhost
+  register: existing_vm
+  failed_when: false
+  when: host_type == 'vmw'
 
-- name: upload install iso
-  include_tasks: "{{host_type}}/upload_install_iso.yml"
+# An installed VM is left alone: re-running the playbook doesn't rebuild it
+# (building over a running VM fails at "set guest video memory"). Use state=force to rebuild it.
+- name: Build and configure a new VM
+  when: existing_vm.instance is not defined
+  block:
+    - name: parse networks
+      include_tasks: "{{host_type}}/parse_networks.yml"
 
-- name: create kickstart file
-  include_tasks: create_kickstart.yml
+    - name: upload install iso
+      include_tasks: "{{host_type}}/upload_install_iso.yml"
 
-- name: create config iso
-  include_tasks: create_config_iso.yml
+    - name: create kickstart file
+      include_tasks: create_kickstart.yml
 
-- name: upload config iso
-  include_tasks: "{{host_type}}/upload_config_iso.yml"
+    - name: create config iso
+      include_tasks: create_config_iso.yml
 
-- name: delete config iso
-  include_tasks: delete_config_iso.yml
+    - name: upload config iso
+      include_tasks: "{{host_type}}/upload_config_iso.yml"
 
-- name: delete kickstart file
-  include_tasks: delete_kickstart.yml
+    - name: delete config iso
+      include_tasks: delete_config_iso.yml
 
-- name: build vm
-  include_tasks: "{{host_type}}/build_vm.yml"
+    - name: delete kickstart file
+      include_tasks: delete_kickstart.yml
 
-- name: configure guest
-  include_tasks: "{{host_type}}/configure_guest.yml"
+    - name: build vm
+      include_tasks: "{{host_type}}/build_vm.yml"
+
+    - name: configure guest
+      include_tasks: "{{host_type}}/configure_guest.yml"
 
 
 
