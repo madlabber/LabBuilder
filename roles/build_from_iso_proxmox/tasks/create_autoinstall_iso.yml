@@ -21,11 +21,15 @@
     - not base_iso_stat.stat.exists
     - not install_iso_stat.stat.exists
 
+# -indev, not -dev: with -dev, xorriso appends to the input and writes only the new session
+# (a 403 KB file). "replay" also fails on the Proxmox 9 ISO's hybrid GPT with xorriso 1.5.4
+# ("Overlapping GPT entries"); "keep" keeps the El Torito BIOS and UEFI boot images,
+# which is what a VM's CD drive boots from.
 - name: Inject auto-installer-mode.toml into the iso file
   ansible.builtin.command: >
-    xorriso -dev {{ playbook_dir }}/files/{{install_iso}} \
+    xorriso -indev {{ playbook_dir }}/files/{{install_iso}} \
             -outdev {{ playbook_dir }}/files/{{autoinstall_iso}} \
-            -boot_image any replay \
+            -boot_image any keep \
             -map {{role_path}}/files/auto-installer-mode.toml /auto-installer-mode.toml \
             -map {{ role_path }}/files/proxmox-first-boot /proxmox-first-boot
   delegate_to: localhost
