@@ -13,6 +13,10 @@
     first_logon_commands:
       - powershell -ExecutionPolicy ByPass -File E:\ConfigureRemotingForAnsible.ps1
       - E:\files\VMware_tools.exe /S /v"/qn REBOOT=R"
+      # On a nested ESXi 8 host, Server 2019's Tools install can finish without creating the VMTools
+      # service (vmtoolsd.exe is there, vCenter never sees Tools). Create and start it if it's missing.
+      # Keep it under 260 characters: Windows runs these from RunOnce and skips longer entries.
+      - powershell -command "if (!(Get-Service VMTools -EA 0)) { New-Service VMTools '\"C:\Program Files\VMware\VMware Tools\vmtoolsd.exe\"' -DisplayName 'VMware Tools' -StartupType Automatic -DependsOn winmgmt }; Start-Service VMTools"
       - powershell -command "new-netipaddress -InterfaceAlias Ethernet0 -IPAddress {{ vm_address }} -prefixlength {{vm_netmask_cidr}} -defaultgateway {{ vm_gateway }}"
       - powershell -command "Set-DnsClientServerAddress -InterfaceAlias Ethernet0 -ServerAddresses {{ vm_dns_server }}"
       - powershell -command "New-ItemProperty -Path 'HKLM:\SYSTEM\CurrentControlSet\Control\TimeZoneInformation' -Name 'RealTimeIsUniversal' -Value 1 -PropertyType DWord -Force"
