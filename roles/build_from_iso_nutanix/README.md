@@ -1,6 +1,6 @@
 # build_from_iso_nutanix
 
-Builds Nutanix Community Edition 2.1 (AHV) nodes as nested VMs on vCenter, then creates the cluster.
+Builds Nutanix Community Edition 2.1 (AHV) nodes as nested VMs on vCenter or a standalone ESXi host, then creates the cluster.
 It doesn't support PVE yet.
 
 ## What it needs

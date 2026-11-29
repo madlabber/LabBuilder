@@ -4,6 +4,18 @@
 # through the lab gateway, which forwards {{ nutanix_ssh_nat_port }} on its WAN
 # address to the first CVM's port 22 (see nat_rules in the inventory).
 
+# Standalone ESXi (no vCenter): use the host's login and its built-in datacenter,
+# the same mapping the Windows and CentOS roles use
+- name: Map ESXi login variables
+  ansible.builtin.set_fact:
+    vcenter_address: "{{ esxi_address }}"
+    vcenter_username: "{{ esxi_username }}"
+    vcenter_password: "{{ esxi_password }}"
+    vcenter_datacenter: "ha-datacenter"
+  when:
+    - pve_address|default('') == ''
+    - vcenter_address|default('') == ''
+
 - name: Collect the CVM addresses
   ansible.builtin.set_fact:
     nutanix_cvm_ips: "{{ groups[nutanix_group] | map('extract', hostvars, 'cvm_address') | list }}"

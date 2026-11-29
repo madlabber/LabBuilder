@@ -7,7 +7,7 @@
   delegate_to: localhost
   when: 
     - state == "present" or state == "force"
-    - vcenter_address|default(esxi_address) == esxi_address
+    - vcenter_address|default(esxi_address, true) == esxi_address   # true: the role default is ""
 
 - name: variable defaults
   set_fact:
