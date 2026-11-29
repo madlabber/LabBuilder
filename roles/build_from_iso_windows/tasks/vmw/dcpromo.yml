@@ -116,6 +116,7 @@
       validate_certs: false
       name: '{{ vm_name }}'
       state: reboot-guest
+      datacenter: "{{ vcenter_datacenter | default('ha-datacenter') }}"
     delegate_to: localhost
     retries: 3
     delay: 15

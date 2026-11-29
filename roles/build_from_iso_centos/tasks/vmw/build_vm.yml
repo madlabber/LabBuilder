@@ -92,6 +92,7 @@
     validate_certs: no
     name: '{{ vm_name }}'
     state: powered-on
+    datacenter: "{{ vcenter_datacenter | default('ha-datacenter') }}"
   delegate_to: localhost
   register: powerstate
 

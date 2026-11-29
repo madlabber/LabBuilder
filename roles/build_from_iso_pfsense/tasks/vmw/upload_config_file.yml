@@ -29,6 +29,7 @@
       <<: *vmw_login
       name: '{{ vm_name }}'
       state: reboot-guest
+      datacenter: "{{ vcenter_datacenter | default('ha-datacenter') }}"
     delegate_to: localhost
     register: deploy
   - name: Wait for 30 seconds
