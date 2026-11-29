@@ -25,7 +25,7 @@
 
 - block:
   - name: Reboot-Guest
-    community.vmware.vmware_guest_powerstate:
+    vmware.vmware.vm_powerstate:
       <<: *vmw_login
       name: '{{ vm_name }}'
       state: reboot-guest

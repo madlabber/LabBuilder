@@ -108,9 +108,8 @@
     register: result
     ignore_errors: true
 
-
   - name: Reboot-Guest
-    vmware_guest_powerstate:
+    vmware.vmware.vm_powerstate:
       hostname: '{{ vcenter_address }}'
       username: '{{ vcenter_username }}'
       password: '{{ vcenter_password }}' 

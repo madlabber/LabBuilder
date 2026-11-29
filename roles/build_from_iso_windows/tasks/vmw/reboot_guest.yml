@@ -1,6 +1,6 @@
 ---
 - name: Reboot-Guest
-  community.vmware.vmware_guest_powerstate:
+  vmware.vmware.vm_powerstate:
     hostname: '{{ vcenter_address }}'
     username: '{{ vcenter_username }}'
     password: '{{ vcenter_password }}'
