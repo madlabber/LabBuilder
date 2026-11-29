@@ -23,6 +23,7 @@
 # This file lives in playbooks/, so paths are taken from lab_root (the LabBuilder folder) rather
 # than playbook_dir. mainvars and credentials are looked up in vars/ and then in lab_root, the same
 # places the playbooks in the top folder find them.
+
 - name: Prepare vSphere
   hosts: vsphere_prep
   gather_facts: false
@@ -30,8 +31,8 @@
     lab_root: "{{ playbook_dir | dirname }}"
   vars_files:
     - ../defaults/main.yml
-    - "{{ lookup('ansible.builtin.first_found', files=[mainvars], paths=[lab_root ~ '/vars', lab_root]) }}"
-    - "{{ lookup('ansible.builtin.first_found', files=[credentials], paths=[lab_root ~ '/vars', lab_root]) }}"
+    - "{{ lookup('ansible.builtin.first_found', {'files': [mainvars], 'paths': [lab_root ~ '/vars', lab_root]}) }}"
+    - "{{ lookup('ansible.builtin.first_found', {'files': [credentials], 'paths': [lab_root ~ '/vars', lab_root]}) }}"
   tasks:
     - name: Prepare vSphere
       when: state | default('present') != 'absent'

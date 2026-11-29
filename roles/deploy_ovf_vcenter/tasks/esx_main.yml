@@ -17,8 +17,10 @@
     power_on: yes
     wait_for_ip_address: false
     inject_ovf_env: true
+    enable_hidden_properties: true
+    deployment_option: '{{ deployment_option }}' # vCenter t-shirt size: tiny,small,medium,large, or infrastructure 
     properties:
-      DeploymentOption.value: '{{deployment_option}}' # vCenter t-shirt size: tiny,small,medium,large, or infrastructure 
+      #DeploymentOption.value: '{{deployment_option}}' # vCenter t-shirt size: tiny,small,medium,large, or infrastructure 
       guestinfo.cis.appliance.net.addr.family: 'ipv4' # ipv4 or ipv6
       guestinfo.cis.appliance.net.mode: '{{vm_net_mode}}' # static or dhcp
       guestinfo.cis.appliance.net.addr: '{{ vm_address }}' 
@@ -33,6 +35,8 @@
       guestinfo.cis.upgrade.import.directory: "/storage/seat/cis-export-folder" #FIX for VCSA 8.0
       domain: '{{ vm_domain }}'
       searchpath: '{{ searchpath }}'
+  retries: 5
+  delay: 60
   delegate_to: localhost
 
 
