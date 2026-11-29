@@ -97,7 +97,11 @@ graph:
 diagram:
 	@INV="$(word 2, $(MAKECMDGOALS))"; \
 	[ -z "$$INV" ] && INV="$(firstword $(MAKECMDGOALS))"; \
-	[ "$$INV" = "graph" ] && INV="$(word 2, $(MAKECMDGOALS))"; \
-	./scripts/inv2drawio.py inventories/$$INV.yml; \
-	./scripts/drawio2png.sh diagrams/$$INV.drawio
+	[ "$$INV" = "diagram" ] && INV="$(word 2, $(MAKECMDGOALS))"; \
+	if [ ! -f "diagrams/$$INV.drawio" ] || [ "$(state)" = "force" ]; then \
+		./scripts/inv2drawio.py inventories/$$INV.yml; \
+	fi; \
+	if [ ! -f "diagrams/$$INV.png" ] || [ "$(state)" = "force" ]; then \
+		./scripts/drawio2png.sh diagrams/$$INV.drawio; \
+	fi
 
