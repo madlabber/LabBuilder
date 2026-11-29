@@ -10,7 +10,7 @@
     with_items:
       - pycdlib
       - pywinrm
-      - pyvmomi
+      - "pyvmomi<=8.0.3.0.1"
       - netapp-lib
       - jmespath
       - proxmoxer
