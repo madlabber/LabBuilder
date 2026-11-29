@@ -11,7 +11,7 @@
       host_type: "vmw"
       vswitch: "{{ lab_vswitch | default(esxi_vswitch)}}"
     when:
-      - vcenter_address|default('') ~ esxi_address|default('') != ''
+      - (vcenter_address | default('', true)) != '' or (esxi_address | default('', true)) != ''
 
   - name: set pve vars
     set_fact:
@@ -23,7 +23,7 @@
   - debug:
       msg:
       - "host_type:          {{ host_type }}"
-      - "vcenter_address:    {{ vcenter_address|default(esxi_address) }}"
+      - "vcenter_address:    {{ vcenter_address|default(esxi_address, true) }}"
       - "esxi_address:       {{ esxi_address|default('') }}"
       - "lab name:           {{ lab_name|default('') }}"
       - "lab_vm_datastore:   {{ lab_vm_datastore|default('') }}"
@@ -52,14 +52,37 @@
     when: 
       - host_type == 'pve'
 
-  - name: Gather existing vSwitch info for cluster hosts
+  - name: Set ESXi host targets
+    set_fact:
+      vmw_hosts: >-
+        {{
+          cluster_hosts | default([], true)
+          or (
+            [esxi_hostname | default(esxi_address, true)]
+            if vcenter_cluster | default('', true) == ''
+            else []
+          )
+        }}
+      vcenter_cluster_name: "{{ vcenter_cluster | default('', true) }}"
+    when: host_type == 'vmw'
+
+  - name: Validate ESXi host targets
+    ansible.builtin.assert:
+      that:
+        - vmw_hosts | length > 0
+      fail_msg: >-
+        Set cluster_hosts for vCenter cluster preparation, or set esxi_hostname
+        or esxi_address for standalone ESXi preparation.
+    when: host_type == 'vmw'
+
+  - name: Gather existing vSwitch info for target ESXi hosts
     community.vmware.vmware_vswitch_info:
-      hostname: "{{ vcenter_address | default(esxi_address) }}"
-      username: "{{ vcenter_username | default(esxi_username) }}"
-      password: "{{ vcenter_password | default(esxi_password) }}"
+      hostname: "{{ vcenter_address | default(esxi_address, true) }}"
+      username: "{{ vcenter_username | default(esxi_username, true) }}"
+      password: "{{ vcenter_password | default(esxi_password, true) }}"
       validate_certs: false
       esxi_hostname: "{{ item }}"
-    loop: "{{ cluster_hosts | default([]) }}"
+    loop: "{{ vmw_hosts }}"
     register: vswitch_info_results
     delegate_to: localhost
     when:
@@ -67,9 +90,9 @@
 
   - name: Configure Standard vSwitch with MTU 9000 and Security Policies
     community.vmware.vmware_vswitch:
-      hostname: "{{ vcenter_address | default(esxi_address) }}"
-      username: "{{ vcenter_username | default(esxi_username) }}"
-      password: "{{ vcenter_password | default(esxi_password) }}"
+      hostname: "{{ vcenter_address | default(esxi_address, true) }}"
+      username: "{{ vcenter_username | default(esxi_username, true) }}"
+      password: "{{ vcenter_password | default(esxi_password, true) }}"
       validate_certs: false
       esxi_hostname: "{{ item.item }}"
       switch: "{{ vswitch }}"
@@ -88,11 +111,12 @@
 
   - name: Get Portgroup info
     community.vmware.vmware_portgroup_info:
-      hostname: "{{ vcenter_address|default(esxi_address) }}"
-      username: "{{ vcenter_username|default(esxi_username) }}"
-      password: "{{ vcenter_password|default(esxi_password) }}"
+      hostname: "{{ vcenter_address|default(esxi_address, true) }}"
+      username: "{{ vcenter_username|default(esxi_username, true) }}"
+      password: "{{ vcenter_password|default(esxi_password, true) }}"
       validate_certs: false
-      cluster_name: "{{ vcenter_cluster|default('') }}"
+      cluster_name: "{{ vcenter_cluster_name if vcenter_cluster_name else omit }}"
+      esxi_hostname: "{{ omit if vcenter_cluster_name else vmw_hosts[0] }}"
     run_once: true
     delegate_to: localhost
     register: portgroupinfo
@@ -124,11 +148,12 @@
 
   - name: VM Portgroup lab_lan1
     community.vmware.vmware_portgroup:
-      hostname: "{{ vcenter_address|default(esxi_address) }}"
-      username: "{{ vcenter_username|default(esxi_username) }}"
-      password: "{{ vcenter_password|default(esxi_password) }}"
+      hostname: "{{ vcenter_address|default(esxi_address, true) }}"
+      username: "{{ vcenter_username|default(esxi_username, true) }}"
+      password: "{{ vcenter_password|default(esxi_password, true) }}"
       validate_certs: false
-      cluster_name: "{{ vcenter_cluster|default('') }}"
+      cluster_name: "{{ vcenter_cluster_name if vcenter_cluster_name else omit }}"
+      hosts: "{{ omit if vcenter_cluster_name else vmw_hosts }}"
       switch: "{{ vswitch }}"
       portgroup: "{{ lab_lan1_portgroup }}"
       vlan_id: "{{ (lab_lan1_vlan | default('', true)) or (existing_pg_vlans[lab_lan1_portgroup] | default(unused_vlans[0])) }}"
@@ -139,11 +164,12 @@
 
   - name: VM Portgroup lab_lan2
     community.vmware.vmware_portgroup:
-      hostname: "{{ vcenter_address|default(esxi_address) }}"
-      username: "{{ vcenter_username|default(esxi_username) }}"
-      password: "{{ vcenter_password|default(esxi_password) }}"
+      hostname: "{{ vcenter_address|default(esxi_address, true) }}"
+      username: "{{ vcenter_username|default(esxi_username, true) }}"
+      password: "{{ vcenter_password|default(esxi_password, true) }}"
       validate_certs: false
-      cluster_name: "{{ vcenter_cluster|default('') }}"
+      cluster_name: "{{ vcenter_cluster_name if vcenter_cluster_name else omit }}"
+      hosts: "{{ omit if vcenter_cluster_name else vmw_hosts }}"
       switch: "{{ vswitch }}"
       portgroup: "{{ lab_lan2_portgroup }}"
       vlan_id: "{{ (lab_lan2_vlan | default('', true)) or (existing_pg_vlans[lab_lan2_portgroup] | default(unused_vlans[1])) }}"
@@ -154,11 +180,12 @@
 
   - name: VM Portgroup lab_lan3
     community.vmware.vmware_portgroup:
-      hostname: "{{ vcenter_address|default(esxi_address) }}"
-      username: "{{ vcenter_username|default(esxi_username) }}"
-      password: "{{ vcenter_password|default(esxi_password) }}"
+      hostname: "{{ vcenter_address|default(esxi_address, true) }}"
+      username: "{{ vcenter_username|default(esxi_username, true) }}"
+      password: "{{ vcenter_password|default(esxi_password, true) }}"
       validate_certs: false
-      cluster_name: "{{ vcenter_cluster|default('') }}"
+      cluster_name: "{{ vcenter_cluster_name if vcenter_cluster_name else omit }}"
+      hosts: "{{ omit if vcenter_cluster_name else vmw_hosts }}"
       switch: "{{ vswitch }}"
       portgroup: "{{ lab_lan3_portgroup }}"
       vlan_id: "{{ (lab_lan3_vlan | default('', true)) or (existing_pg_vlans[lab_lan3_portgroup] | default(unused_vlans[2])) }}"
@@ -169,11 +196,12 @@
 
   - name: VM Portgroup lab_lan4
     community.vmware.vmware_portgroup:
-      hostname: "{{ vcenter_address|default(esxi_address) }}"
-      username: "{{ vcenter_username|default(esxi_username) }}"
-      password: "{{ vcenter_password|default(esxi_password) }}"
+      hostname: "{{ vcenter_address|default(esxi_address, true) }}"
+      username: "{{ vcenter_username|default(esxi_username, true) }}"
+      password: "{{ vcenter_password|default(esxi_password, true) }}"
       validate_certs: false
-      cluster_name: "{{ vcenter_cluster|default('') }}"
+      cluster_name: "{{ vcenter_cluster_name if vcenter_cluster_name else omit }}"
+      hosts: "{{ omit if vcenter_cluster_name else vmw_hosts }}"
       switch: "{{ vswitch }}"
       portgroup: "{{ lab_lan4_portgroup }}"
       vlan_id: "{{ (lab_lan4_vlan | default('', true)) or (existing_pg_vlans[lab_lan4_portgroup] | default(unused_vlans[3])) }}"
@@ -184,11 +212,12 @@
 
   - name: VM Portgroup lab_lan5
     community.vmware.vmware_portgroup:
-      hostname: "{{ vcenter_address|default(esxi_address) }}"
-      username: "{{ vcenter_username|default(esxi_username) }}"
-      password: "{{ vcenter_password|default(esxi_password) }}"
+      hostname: "{{ vcenter_address|default(esxi_address, true) }}"
+      username: "{{ vcenter_username|default(esxi_username, true) }}"
+      password: "{{ vcenter_password|default(esxi_password, true) }}"
       validate_certs: false
-      cluster_name: "{{ vcenter_cluster|default('') }}"
+      cluster_name: "{{ vcenter_cluster_name if vcenter_cluster_name else omit }}"
+      hosts: "{{ omit if vcenter_cluster_name else vmw_hosts }}"
       switch: "{{ vswitch }}"
       portgroup: "{{ lab_lan5_portgroup }}"
       vlan_id: "{{ (lab_lan5_vlan | default('', true)) or (existing_pg_vlans[lab_lan5_portgroup] | default(unused_vlans[4])) }}"
@@ -199,11 +228,12 @@
 
   - name: VM Portgroup lab_lan6
     community.vmware.vmware_portgroup:
-      hostname: "{{ vcenter_address|default(esxi_address) }}"
-      username: "{{ vcenter_username|default(esxi_username) }}"
-      password: "{{ vcenter_password|default(esxi_password) }}"
+      hostname: "{{ vcenter_address|default(esxi_address, true) }}"
+      username: "{{ vcenter_username|default(esxi_username, true) }}"
+      password: "{{ vcenter_password|default(esxi_password, true) }}"
       validate_certs: false
-      cluster_name: "{{ vcenter_cluster|default('') }}"
+      cluster_name: "{{ vcenter_cluster_name if vcenter_cluster_name else omit }}"
+      hosts: "{{ omit if vcenter_cluster_name else vmw_hosts }}"
       switch: "{{ vswitch }}"
       portgroup: "{{ lab_lan6_portgroup }}"
       vlan_id: "{{ (lab_lan6_vlan | default('', true)) or (existing_pg_vlans[lab_lan6_portgroup] | default(unused_vlans[5])) }}"
@@ -214,11 +244,12 @@
 
   - name: VM Portgroup lab_lan7
     community.vmware.vmware_portgroup:
-      hostname: "{{ vcenter_address|default(esxi_address) }}"
-      username: "{{ vcenter_username|default(esxi_username) }}"
-      password: "{{ vcenter_password|default(esxi_password) }}"
+      hostname: "{{ vcenter_address|default(esxi_address, true) }}"
+      username: "{{ vcenter_username|default(esxi_username, true) }}"
+      password: "{{ vcenter_password|default(esxi_password, true) }}"
       validate_certs: false
-      cluster_name: "{{ vcenter_cluster|default('') }}"
+      cluster_name: "{{ vcenter_cluster_name if vcenter_cluster_name else omit }}"
+      hosts: "{{ omit if vcenter_cluster_name else vmw_hosts }}"
       switch: "{{ vswitch }}"
       portgroup: "{{ lab_lan7_portgroup }}"
       vlan_id: "{{ (lab_lan7_vlan | default('', true)) or (existing_pg_vlans[lab_lan7_portgroup] | default(unused_vlans[6])) }}"
@@ -229,11 +260,12 @@
 
   - name: VM Portgroup lab_lan8
     community.vmware.vmware_portgroup:
-      hostname: "{{ vcenter_address|default(esxi_address) }}"
-      username: "{{ vcenter_username|default(esxi_username) }}"
-      password: "{{ vcenter_password|default(esxi_password) }}"
+      hostname: "{{ vcenter_address|default(esxi_address, true) }}"
+      username: "{{ vcenter_username|default(esxi_username, true) }}"
+      password: "{{ vcenter_password|default(esxi_password, true) }}"
       validate_certs: false
-      cluster_name: "{{ vcenter_cluster|default('') }}"
+      cluster_name: "{{ vcenter_cluster_name if vcenter_cluster_name else omit }}"
+      hosts: "{{ omit if vcenter_cluster_name else vmw_hosts }}"
       switch: "{{ vswitch }}"
       portgroup: "{{ lab_lan8_portgroup }}"
       vlan_id: "{{ (lab_lan8_vlan | default('', true)) or (existing_pg_vlans[lab_lan8_portgroup] | default(unused_vlans[7])) }}"
