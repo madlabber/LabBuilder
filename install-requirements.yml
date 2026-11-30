@@ -10,7 +10,7 @@
     with_items:
       - pycdlib
       - pywinrm
-      - pyvmomi
+      - "pyvmomi<=8.0.3.0.1"
       - netapp-lib
       - jmespath
       - proxmoxer
@@ -117,9 +117,9 @@
       mode: "0644"
     delegate_to: localhost
 
-  - name: Ensure open_url in local vmware_deploy_ovf.py uses a 600s socket timeout
+  - name: Ensure open_url in local vmware_deploy_ovf.py uses a 1800s socket timeout
     ansible.builtin.replace:
       path: "{{ playbook_dir }}/library/vmware_deploy_ovf.py"
       regexp: '(open_url\([^,\n]+,\s*)(?![^)]*timeout=)'
-      replace: '\1timeout=600, '
+      replace: '\1timeout=1800, '
     delegate_to: localhost

@@ -1,6 +1,16 @@
 ---
+- name: map login variables
+  set_fact:
+    vcenter_address: "{{ esxi_address }}"
+    vcenter_username: "{{ esxi_username }}"
+    vcenter_password: "{{ esxi_password }}"
+    vcenter_datacenter: "ha-datacenter"
+  delegate_to: localhost
+  when: 
+    - vcenter_address ~ esxi_address == esxi_address
+
 - name: remove if absent or forced
-  vmware_guest:
+  community.vmware.vmware_guest:
     hostname: '{{ vcenter_address }}'
     username: '{{ vcenter_username }}'
     password: '{{ vcenter_password }}'    
@@ -12,3 +22,6 @@
   when: 
     - state == "absent" or state == "force"
 
+- name: end play for this host if state is absent
+  ansible.builtin.meta: end_host
+  when: state == "absent"

@@ -89,13 +89,14 @@
     - serial_ports is not false
 
 - name: Power-On the virtual machine
-  community.vmware.vmware_guest_powerstate:
+  vmware.vmware.vm_powerstate:
     hostname: '{{ vcenter_address }}'
     username: '{{ vcenter_username }}'
     password: '{{ vcenter_password }}'
     validate_certs: no
     name: '{{ vm_name }}'
     state: powered-on
+    datacenter: "{{ vcenter_datacenter | default('ha-datacenter') }}"
   delegate_to: localhost
   register: powerstate
 

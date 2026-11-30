@@ -1,12 +1,13 @@
 ---
 # - name: Ensure node2_name is powered off before moving datastore files
-#   community.vmware.vmware_guest_powerstate:
+#   vmware.vmware.vm_powerstate:
 #     hostname: "{{ vcenter_address }}"
 #     username: "{{ vcenter_username }}"
 #     password: "{{ vcenter_password }}"
 #     validate_certs: false
 #     name: "{{ node2_name }}"
 #     state: powered-off
+#     datacenter: "{{ vcenter_datacenter | default('ha-datacenter') }}"
 #   delegate_to: localhost
 
 - name: Unregister node2_name from vCenter inventory 

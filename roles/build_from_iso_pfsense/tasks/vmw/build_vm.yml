@@ -68,10 +68,11 @@
   delegate_to: localhost
 
 - name: Power-On the virtual machine
-  community.vmware.vmware_guest_powerstate:
+  vmware.vmware.vm_powerstate:
     <<: *vmw_login
     name: '{{ vm_name }}'
     state: powered-on
+    datacenter: "{{ vcenter_datacenter | default('ha-datacenter') }}"
   delegate_to: localhost
   register: powerstate
 

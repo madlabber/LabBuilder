@@ -197,6 +197,8 @@
 # Used by stage 2 blueprints, which run inside a lab against its own vCenter (hosts: vsphere_prep).
 # Before the Windows servers, so a stage 2 blueprint can build Windows VMs in that vCenter.
 - import_playbook: playbooks/vsphere_prep.yml
+  when: vcenter_address|default('') != ''
+
 
 # Build Windows Server VMs
 - name: Build Windows Servers
