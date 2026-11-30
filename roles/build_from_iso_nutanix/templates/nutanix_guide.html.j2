@@ -78,7 +78,7 @@
 <h3>Other lab machines</h3>
 <table>
   <tr><th>Machine</th><th>IP</th><th>Use</th></tr>
-  <tr><td>gateway</td><td>{{ lab_lan1_gateway }}</td><td>pfSense: routing, NAT, NTP. Forwards RDP to the desktop, plus Prism (9440) and SSH (2222) to the first CVM{% if runners %}, and SSH (2223) to the Ansible VM{% endif %}.</td></tr>
+  <tr><td>gateway</td><td>{{ lab_lan1_gateway }}</td><td>pfSense: routing, NAT, NTP. Forwards RDP to the desktop, plus Prism (9440) and SSH (2222) to the first CVM{% if runners %}, and SSH ({{ lab_runner_port | default(22) }}) to the Ansible VM{% endif %}.</td></tr>
   <tr><td>{{ lab_domain_controller }}</td><td>{{ lab_lan1_dns_ip }}</td><td>Active Directory and DNS for {{ lab_domain_name }}</td></tr>
 {% if desktop_ip %}
   <tr><td>desktop</td><td>{{ desktop_ip }}</td><td>This jump desktop: Chrome, PuTTY (saved sessions for the nodes, CVMs{% if vcs %}, vCenter, ESXi{% endif %})</td></tr>

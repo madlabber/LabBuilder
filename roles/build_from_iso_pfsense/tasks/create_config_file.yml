@@ -39,19 +39,20 @@
       target_ip: "{{ rdp_jumphost }}"
   when: rdp_jumphost | default('') != ''
 
-- name: Ensure nat_rules includes ssh_jumphost rule, replacing any existing rule with external_port 22
+# lab_runner_port (default 22) on the WAN side goes to the jumphost's port 22
+- name: Ensure nat_rules includes ssh_jumphost rule, replacing any existing rule with its external port
   set_fact:
     nat_rules: >-
       {{
         (nat_rules | default([]))
-        | rejectattr('external_port', 'equalto', '22')
+        | rejectattr('external_port', 'equalto', lab_runner_port | default(22) | string)
         | list
         + [ssh_jumphost_rule]
       }}
   vars:
     ssh_jumphost_rule:
       name: "Inbound SSH Forward"
-      external_port: "22"
+      external_port: "{{ lab_runner_port | default(22) | string }}"
       internal_port: "22"
       protocol: "tcp"
       target_ip: "{{ lab_ssh_jumphost }}"

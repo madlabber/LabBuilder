@@ -45,7 +45,7 @@
   ansible.builtin.debug:
     msg: >-
       Can't reach vCenter {{ vsphere_address }}: not from here, and
-      {{ 'not through the lab runner ' ~ lab_runner_name ~ ' at ' ~ gateway_wan_ip | default('?') ~ ':22 (is it set up? see roles/configure_runner)'
+      {{ 'not through the lab runner ' ~ lab_runner_name ~ ' at ' ~ gateway_wan_ip | default('?') ~ ':' ~ lab_runner_port | default(22) ~ ' (is it set up? see roles/configure_runner)'
          if lab_runner_name | default('') != '' else 'the lab has no runner (lab_runner_hostname)' }}.
       Skipping the vSphere configuration.
   when: vsphere_runner is not defined

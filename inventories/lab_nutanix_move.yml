@@ -51,11 +51,6 @@ all:
               internal_port: "22"
               protocol: "tcp"
               target_ip: 192.168.0.61
-            - name: "SSH to the Ansible VM (LabBuilder runs stage 2 through this)"
-              external_port: "2223"
-              internal_port: "22"
-              protocol: "tcp"
-              target_ip: 192.168.0.22
 
     dc:
       hosts:

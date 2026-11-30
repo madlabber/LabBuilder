@@ -25,10 +25,10 @@
         gateway_lan_prefix: "{{ (lab_lan1_gateway.split('.'))[:3] | join('.') }}."
 
     # From here on this host is reached through the gateway (other roles use tasks/lab_runner.yml)
-    - name: Reach the runner through the gateway ({{ gateway_wan_ip }}:22)
+    - name: Reach the runner through the gateway ({{ gateway_wan_ip }}:{{ lab_runner_port | default(22) }})
       ansible.builtin.set_fact:
         ansible_host: "{{ gateway_wan_ip }}"
-        ansible_port: 22
+        ansible_port: "{{ lab_runner_port | default(22) }}"
         ansible_user: root
         ansible_ssh_private_key_file: "{{ runner_ssh_key | expanduser }}"
         ansible_ssh_common_args: '-o UserKnownHostsFile=/dev/null -o StrictHostKeyChecking=no'

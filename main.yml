@@ -807,7 +807,7 @@
 
 # Stage 2: LabBuilder runs again on the lab's Ansible VM, inside the pod, with a blueprint and vars
 # file generated for the lab's own vCenter (roles/stage2). Last, so the lab's vCenter is already set
-# up by Configure vSphere. The gateway forwards stage2_ssh_port to it.
+# up by Configure vSphere. It runs on the lab runner, through the gateway's lab_runner_port.
 - name: Stage 2 inside the pod
   hosts: stage2
   gather_facts: false

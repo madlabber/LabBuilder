@@ -19,7 +19,8 @@ What it does:
 ```yaml
 all:
   vars:
-    lab_runner_hostname: "ansible"     # the runner; the gateway forwards WAN port 22 to it
+    lab_runner_hostname: "ansible"     # the runner
+    lab_runner_port: 22                # optional: the gateway's WAN port forwarded to the runner's SSH (default 22)
   children:
     centos:
       hosts:

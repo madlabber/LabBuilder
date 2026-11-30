@@ -1,6 +1,6 @@
 ---
 # Finds the lab runner and adds it to the inventory as lab_runner. The runner is the inventory host
-# named by lab_runner_hostname; the gateway forwards port 22 on its WAN address to it (ssh_jumphost),
+# named by lab_runner_hostname; the gateway forwards lab_runner_port (default 22) on its WAN address to it,
 # so LabBuilder reaches it there as root with runner_ssh_key (roles/configure_runner sets it up).
 # add_host runs once per play, so include this from a play whose hosts share one gateway.
 # Needs host_type and the outer platform's login (vcenter_*, or temp_host on Proxmox).
@@ -19,11 +19,11 @@
         gateway_vm_name: "{{ lab_prefix | default('') }}gateway"
         gateway_lan_prefix: "{{ (lab_lan1_gateway.split('.'))[:3] | join('.') }}."
 
-    - name: Add the lab runner to the inventory ({{ lab_runner_name }} at {{ gateway_wan_ip }}:22)
+    - name: Add the lab runner to the inventory ({{ lab_runner_name }} at {{ gateway_wan_ip }}:{{ lab_runner_port | default(22) }})
       ansible.builtin.add_host:
         hostname: lab_runner
         ansible_host: "{{ gateway_wan_ip }}"
-        ansible_port: 22
+        ansible_port: "{{ lab_runner_port | default(22) }}"
         ansible_user: root
         ansible_ssh_private_key_file: "{{ runner_ssh_key | default('~/.ssh/labbuilder_stage2') | expanduser }}"
         ansible_ssh_common_args: '-o UserKnownHostsFile=/dev/null -o StrictHostKeyChecking=no'
