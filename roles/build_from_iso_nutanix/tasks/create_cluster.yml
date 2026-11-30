@@ -3,20 +3,57 @@
 # every node is installed. The lab network is isolated, so the CVM is reached
 # through the lab gateway, which forwards {{ nutanix_ssh_nat_port }} on its WAN
 # address to the first CVM's port 22 (see nat_rules in the inventory).
-# With nutanix_ssh_host set, or on Proxmox, LabBuilder connects to the CVM directly
-# instead, so it has to run on the lab LAN (for example from a runner in the lab).
+# On Proxmox the gateway's address comes from its guest agent instead. With nutanix_ssh_host
+# set, or on Proxmox with no gateway VM, LabBuilder connects to the CVM directly, so it has to
+# run on the lab LAN (for example from a runner in the lab).
 
 - name: Collect the CVM addresses
   ansible.builtin.set_fact:
     nutanix_cvm_ips: "{{ groups[nutanix_group] | map('extract', hostvars, 'cvm_address') | list }}"
     nutanix_lan_prefix: "{{ (vm_gateway.split('.'))[:3] | join('.') }}."
 
-# On Proxmox the gateway's WAN address isn't looked up, so the default is the first CVM itself
+# Proxmox: the gateway's WAN address comes from its QEMU guest agent (tasks/pve_guest_wan.yml).
+# A lab without a gateway VM is reached directly, at the first CVM's own address.
+- name: Find the lab gateway's WAN address (Proxmox)
+  when:
+    - pve_address | default('') != ''
+    - nutanix_ssh_host == ''
+  block:
+    - name: Add PVE Host to Dynamic Inventory
+      ansible.builtin.add_host:
+        hostname: temp_host
+        group: "temp_hosts"
+        ansible_host: '{{ pve_address }}'
+        ansible_user: '{{ pve_username }}'
+        ansible_ssh_common_args: '-o UserKnownHostsFile=/dev/null -o StrictHostKeyChecking=no'
+
+    - name: Look for the lab gateway VM
+      ansible.builtin.command: pvesh get /cluster/resources --type vm --output-format json
+      delegate_to: temp_host
+      register: nutanix_pve_vms
+      changed_when: false
+
+    - name: Read the gateway's addresses from Proxmox
+      ansible.builtin.include_tasks: "{{ playbook_dir }}/tasks/pve_guest_wan.yml"
+      vars:
+        pve_guest_name: "{{ nutanix_gateway_vm | replace('_', '-') }}"
+        pve_lan_prefix: "{{ nutanix_lan_prefix }}"
+      when: nutanix_gateway_vm | replace('_', '-') in (nutanix_pve_vms.stdout | from_json | map(attribute='name', default='') | list)
+
+    - name: Reach the first CVM through the gateway (Proxmox)
+      ansible.builtin.set_fact:
+        nutanix_gateway_wan_ip: "{{ pve_guest_wan_ip }}"
+        nutanix_cvm_ssh_host: "{{ pve_guest_wan_ip }}"
+        nutanix_cvm_ssh_port: "{{ nutanix_ssh_nat_port }}"
+      when: pve_guest_wan_ip is defined
+
 - name: Reach the first CVM directly
   ansible.builtin.set_fact:
     nutanix_cvm_ssh_host: "{{ nutanix_ssh_host if nutanix_ssh_host != '' else nutanix_cvm_ips[0] }}"
     nutanix_cvm_ssh_port: "{{ nutanix_ssh_port }}"
-  when: nutanix_ssh_host != '' or pve_address | default('') != ''
+  when:
+    - nutanix_cvm_ssh_host is not defined
+    - nutanix_ssh_host != '' or pve_address | default('') != ''
 
 - name: Find the lab gateway's WAN address
   community.vmware.vmware_guest_info:

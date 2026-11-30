@@ -1,0 +1,36 @@
+---
+# A VM's WAN address on Proxmox, for reaching into a lab through its gateway: the first IPv4
+# address outside the lab LAN that the VM's QEMU guest agent reports (the pfSense role installs
+# the agent). Retried while the VM boots and the agent starts. Needs temp_host (the Proxmox host).
+#   in:  pve_guest_name (the VM's name on Proxmox), pve_lan_prefix (e.g. "192.168.0.")
+#   out: pve_guest_vmid, pve_guest_wan_ip
+- name: Find {{ pve_guest_name }} on Proxmox
+  ansible.builtin.command: pvesh get /cluster/resources --type vm --output-format json
+  delegate_to: temp_host
+  register: pve_guest_vms
+  changed_when: false
+
+- name: Keep {{ pve_guest_name }}'s VM ID
+  ansible.builtin.set_fact:
+    pve_guest_vmid: "{{ (pve_guest_vms.stdout | from_json | selectattr('name', 'eq', pve_guest_name) | first).vmid }}"
+
+- name: Read {{ pve_guest_name }}'s addresses from its guest agent
+  ansible.builtin.command: qm guest cmd {{ pve_guest_vmid }} network-get-interfaces
+  delegate_to: temp_host
+  register: pve_guest_ifaces
+  until: pve_guest_ifaces.rc == 0 and (pve_guest_wan | length) > 0
+  retries: 30
+  delay: 20
+  changed_when: false
+  vars:
+    pve_guest_wan: >-
+      {{ (pve_guest_ifaces.stdout | default('[]', true) | from_json) | map(attribute='ip-addresses', default=[]) | flatten
+         | selectattr('ip-address-type', 'eq', 'ipv4') | map(attribute='ip-address')
+         | reject('match', '^127\.') | reject('match', '^' ~ (pve_lan_prefix | regex_escape)) | list }}
+
+- name: Keep {{ pve_guest_name }}'s WAN address
+  ansible.builtin.set_fact:
+    pve_guest_wan_ip: >-
+      {{ (pve_guest_ifaces.stdout | from_json) | map(attribute='ip-addresses', default=[]) | flatten
+         | selectattr('ip-address-type', 'eq', 'ipv4') | map(attribute='ip-address')
+         | reject('match', '^127\.') | reject('match', '^' ~ (pve_lan_prefix | regex_escape)) | first }}
