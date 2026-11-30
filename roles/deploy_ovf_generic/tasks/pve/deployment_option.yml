@@ -1,0 +1,33 @@
+- name: Copy extracted OVF to a working descriptor for pruning
+  ansible.builtin.copy:
+    src: "{{ ovf_file }}"
+    dest: "{{ playbook_dir }}/files/{{ vm_name }}/normalized.ovf"
+    remote_src: true
+  delegate_to: localhost
+
+- name: Remove VirtualHardware Items that do not match deployment_option
+  community.general.xml:
+    path: "{{ playbook_dir }}/files/{{ vm_name }}/normalized.ovf"
+    xpath: >-
+      //ovf:VirtualHardwareSection/ovf:Item[
+        @ovf:configuration and
+        not(contains(concat(' ', normalize-space(@ovf:configuration), ' '), ' {{ deployment_option }} '))
+      ]
+    namespaces:
+      ovf: "http://dmtf.org"
+    state: absent
+  when: deployment_option | default('') | trim != ''
+  delegate_to: localhost
+
+- name: Remove DeploymentOptionSection and configuration attributes from normalized OVF
+  community.general.xml:
+    path: "{{ playbook_dir }}/files/{{ vm_name }}/normalized.ovf"
+    xpath: "{{ item }}"
+    namespaces:
+      ovf: "http://dmtf.org"
+    state: absent
+  loop:
+    - "//ovf:DeploymentOptionSection"
+    - "//ovf:VirtualHardwareSection/ovf:Item/@ovf:configuration"
+  when: deployment_option | default('') | trim != ''
+  delegate_to: localhost

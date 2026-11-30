@@ -762,6 +762,18 @@
     when: #only run on VMware
       - pve_address|default('') == ''
 
+# This is currently a stub
+- name: Configure vSphere
+  hosts: vcenter
+  gather_facts: false
+  vars_files:
+    - defaults/main.yml
+    - "{{ mainvars }}"
+    - "{{ credentials }}"
+  tasks:
+    - include_role:
+        name: configure_vsphere
+
 # HPE VM Essentials setup, run by stage 2 inside the lab, where the HVM hosts and the ONTAP sim
 # are reachable: ONTAP storage, the Manager VM, its first-time setup and the HVM cluster.
 # The stage 2 blueprint puts the hosts in group hpevme with these settings (roles/hpevme_setup).

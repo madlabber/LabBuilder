@@ -9,17 +9,53 @@
     pfsense_hashed_password: "{{ vm_password | password_hash('blowfish', ident='2b', rounds=10) }}"
   delegate_to: localhost
 
-- name: set nat_rule for rdp_jumphost
+# - name: set nat_rule for rdp_jumphost
+#   set_fact:
+#     nat_rules:
+#       - name: "Inbound RDP Forward"
+#         external_port: "3389"
+#         internal_port: "3389"
+#         protocol: "tcp"
+#         target_ip: "{{rdp_jumphost}}"
+#   when: 
+#     - rdp_jumphost|default('') != ''
+#     - nat_rules|default('') == ''
+
+- name: Ensure nat_rules includes rdp_jumphost rule, replacing any existing rule with external_port 3389
   set_fact:
-    nat_rules:
-      - name: "Inbound RDP Forward"
-        external_port: "3389"
-        internal_port: "3389"
-        protocol: "tcp"
-        target_ip: "{{rdp_jumphost}}"
-  when: 
-    - rdp_jumphost|default('') != ''
-    - nat_rules|default('') == ''
+    nat_rules: >-
+      {{
+        (nat_rules | default([]))
+        | rejectattr('external_port', 'equalto', '3389')
+        | list
+        + [rdp_jumphost_rule]
+      }}
+  vars:
+    rdp_jumphost_rule:
+      name: "Inbound RDP Forward"
+      external_port: "3389"
+      internal_port: "3389"
+      protocol: "tcp"
+      target_ip: "{{ rdp_jumphost }}"
+  when: rdp_jumphost | default('') != ''
+
+- name: Ensure nat_rules includes ssh_jumphost rule, replacing any existing rule with external_port 22
+  set_fact:
+    nat_rules: >-
+      {{
+        (nat_rules | default([]))
+        | rejectattr('external_port', 'equalto', '22')
+        | list
+        + [ssh_jumphost_rule]
+      }}
+  vars:
+    ssh_jumphost_rule:
+      name: "Inbound SSH Forward"
+      external_port: "22"
+      internal_port: "22"
+      protocol: "tcp"
+      target_ip: "{{ ssh_jumphost }}"
+  when: ssh_jumphost | default('') != ''
 
 - name: set dns_overrides for lan.domain
   set_fact:
