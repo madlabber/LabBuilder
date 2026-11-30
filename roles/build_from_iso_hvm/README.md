@@ -1,7 +1,8 @@
 # build_from_iso_hvm
 
-Builds HPE VM Essentials hosts (HVM OS 26.04) as nested VMs on vCenter or Proxmox VE, installed
-unattended from HPE's own ISO (`HPE_HVM_Install_26.04_S6E64-11270.iso` in `files/`).
+Builds HPE VM Essentials hosts (HVM OS 26.04) as nested VMs on vCenter, a standalone ESXi host
+or Proxmox VE, installed unattended from HPE's own ISO (`HPE_HVM_Install_26.04_S6E64-11270.iso`
+in `files/`).
 
 On Proxmox (`pve_address` set) the host is the same VM, built through the Proxmox API: UEFI
 (OVMF, Secure Boot off) on the q35 machine, the OS and data disks on VirtIO SCSI, the installer,

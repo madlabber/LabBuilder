@@ -100,9 +100,9 @@
   # Retried: right after the DC is promoted, AD-integrated DNS may not take a new zone yet.
   - name: Add the reverse lookup zone via vm shell
     community.vmware.vmware_vm_shell:
-      hostname: '{{ vcenter_address }}'
-      username: '{{ vcenter_username }}'
-      password: '{{ vcenter_password }}'
+      hostname: '{{ vcenter_address | default(esxi_address) }}'
+      username: '{{ vcenter_username | default(esxi_username) }}'
+      password: '{{ vcenter_password | default(esxi_password) }}'
       validate_certs: no
       vm_username: ".\\Administrator"
       vm_password: "{{lab_password}}"
@@ -126,9 +126,9 @@
   # resolves, which broke stage 2's collection install.
   - name: Forward the DC's outside lookups to the lab gateway via vm shell
     community.vmware.vmware_vm_shell:
-      hostname: '{{ vcenter_address }}'
-      username: '{{ vcenter_username }}'
-      password: '{{ vcenter_password }}'
+      hostname: '{{ vcenter_address | default(esxi_address) }}'
+      username: '{{ vcenter_username | default(esxi_username) }}'
+      password: '{{ vcenter_password | default(esxi_password) }}'
       validate_certs: no
       vm_username: ".\\Administrator"
       vm_password: "{{lab_password}}"
@@ -151,9 +151,9 @@
   # WIN32 9715: the A record was added but the PTR exists, which is fine.
   - name: Add DNS record via vm shell
     community.vmware.vmware_vm_shell:
-      hostname: '{{ vcenter_address }}'
-      username: '{{ vcenter_username }}'
-      password: '{{ vcenter_password }}'
+      hostname: '{{ vcenter_address | default(esxi_address) }}'
+      username: '{{ vcenter_username | default(esxi_username) }}'
+      password: '{{ vcenter_password | default(esxi_password) }}'
       validate_certs: no
       vm_username: ".\\Administrator"
       vm_password: "{{lab_password}}"
@@ -726,13 +726,25 @@
     - "{{ mainvars }}"
     - "{{ credentials }}"
   tasks:
+  # Standalone ESXi (no vCenter): use the host's login and its built-in datacenter,
+  # the same mapping the Windows and CentOS roles use
+  - name: Map ESXi login variables
+    ansible.builtin.set_fact:
+      vcenter_address: "{{ esxi_address }}"
+      vcenter_username: "{{ esxi_username }}"
+      vcenter_password: "{{ esxi_password }}"
+      vcenter_datacenter: "ha-datacenter"
+    when:
+      - pve_address|default('') == ''
+      - vcenter_address|default('') == ''
+
   - vmware_deploy_ovf:
       hostname: '{{ vcenter_address }}'
       username: '{{ vcenter_username }}'
       password: '{{ vcenter_password }}'
       validate_certs: no
       datacenter: '{{ vcenter_datacenter }}'
-      cluster: '{{ vcenter_cluster }}'
+      cluster: "{{ vcenter_cluster | default(omit) }}" # a standalone ESXi host has no cluster
       datastore: "{{lab_vm_datastore}}"
       name: "{{lab_prefix | default('')}}{{inventory_hostname}}"
       ovf: '{{ ovf_file }}'

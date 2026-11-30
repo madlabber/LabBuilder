@@ -96,13 +96,18 @@
       validate_certs: false
       esxi_hostname: "{{ item.item }}"
       switch: "{{ vswitch }}"
-      nics: "{{ (item.hosts_vswitch_info[item.item][vswitch].pnics | default([])) if (vswitch in (item.hosts_vswitch_info[item.item] | default({}))) else omit }}"
+      nics: "{{ (host_vswitches[vswitch].pnics | default([])) if (vswitch in host_vswitches) else omit }}"
       mtu: 9000
       security:
         promiscuous_mode: true
         forged_transmits: true
         mac_changes: true
       state: present
+    vars:
+      # The info has only this host (esxi_hostname was given), keyed by the host's own name,
+      # which isn't the cluster_hosts entry when that is an IP. Looking it up by the entry
+      # missed, nics became [], and the vSwitch lost its uplinks.
+      host_vswitches: "{{ item.hosts_vswitch_info | default({}) | dict2items | map(attribute='value') | first | default({}) }}"
     delegate_to: localhost
     when: host_type == 'vmw'
     loop: "{{ vswitch_info_results.results }}"

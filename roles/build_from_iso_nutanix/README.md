@@ -1,6 +1,7 @@
 # build_from_iso_nutanix
 
-Builds Nutanix Community Edition 2.1 (AHV) nodes as nested VMs on vCenter or Proxmox VE, then creates the cluster.
+Builds Nutanix Community Edition 2.1 (AHV) nodes as nested VMs on vCenter, a standalone ESXi host
+or Proxmox VE, then creates the cluster.
 
 ## What it needs
 * `files/phoenix.x86_64-fnd_5.6.1_patch-aos_6.8.1_ga.iso`, the CE 2.1 ISO (about 7 GB). The role makes an unattended copy of it next to it (see below) and uploads that once to `iso_datastore` (on Proxmox, copies it over SSH to `iso_path`).
