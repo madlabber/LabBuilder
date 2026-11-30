@@ -11,7 +11,7 @@ From outside (stage 1, LabBuilder):
 
 An OVA can be marked `fix_ovf: true`: `files/fix_ovf.py` unpacks it on the runner and moves each VirtualSystem's `<Info>`/`<Name>` to the front, where the OVF standard puts them, and updates the manifest. Nutanix Move 6.3's OVF has them after its sections; the vSphere Client accepts that, but vCenter's import API (and so `vmware_deploy_ovf`) refuses it with "Missing child element 'Info'".
 
-The generated blueprint uses existing plays: `vsphere_prep` (playbooks/vsphere_prep.yml: datacenter, cluster, hosts, datastore, ISOs) and `ovf` ("Deploy OVF files").
+Stage 2 is the last play in `main.yml`. By then the outer LabBuilder has set up the lab's vCenter with `roles/configure_vsphere` (datacenter, cluster, hosts, through the lab runner), and each ESXi host made its own datastores while it was built (`local_datastores` in `roles/build_from_iso_esx`). The generated blueprint uses the `ovf` play ("Deploy OVF files") and any `stage2_groups`. `stage2_isos` and `stage2_files` are copied to the runner's `files/`.
 
 ```yaml
 centos:                       # the Ansible VM (roles/build_from_iso_centos)
@@ -23,7 +23,7 @@ stage2:
   vars:
     stage2_vcenter: vc01          # inventory name of the lab's vCenter
     stage2_esx_hosts: [esx01]
-    stage2_isos: [ <file in files/>, ... ]
+    stage2_isos: [ <file in files/>, ... ]       # copied to the runner's files/
     stage2_ovas: [ { name: move, ova: Nutanix-Move.ova, fix_ovf: true } ]   # optional: networks, properties
 ```
 The gateway needs the forward (with `rdp_jumphost: ""`, since that replaces `nat_rules`):

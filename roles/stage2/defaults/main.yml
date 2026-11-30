@@ -17,10 +17,11 @@ stage2_wait: 7200                       # seconds to wait for the stage 2 run
 stage2_vcenter: ""                      # inventory name of the lab's vCenter (its ip_address is used)
 stage2_datacenter: "Datacenter"
 stage2_cluster: "Cluster"
-stage2_esx_hosts: []                    # inventory names of the lab's ESXi hosts
-stage2_datastore: "datastore1"          # created on the first host's data disk
+stage2_esx_hosts: []                    # inventory names of the lab's ESXi hosts (its vCenter and hosts are
+                                        # set up by roles/configure_vsphere before stage 2)
+stage2_datastore: "datastore1"          # where stage 2 builds; give an ESXi host this local_datastores entry
 stage2_network: "VM Network"
-stage2_isos: []                         # files in files/ uploaded to [datastore] ISO/
+stage2_isos: []                         # files in files/ copied to the runner's files/ (not to the datastore)
 stage2_ovas: []                         # e.g. [ { name: move, ova: Nutanix-Move.ova, fix_ovf: true } ], deployed by "Deploy OVF files"
                                         # fix_ovf: unpack the OVA and put its OVF in the order vCenter's import requires
 stage2_files: []                        # other files in files/ that stage 2 needs on the runner (not uploaded to the datastore)

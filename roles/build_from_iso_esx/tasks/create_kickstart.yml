@@ -58,3 +58,35 @@
       line: 'install --firstdisk=local --overwritevmfs --ignoreprereqwarnings --ignoreprereqerrors --forceunsupportedinstall --novmfsondisk'
     when: not (create_local_vmfs | default(false) | bool)   # 'False', false or unset (the README default)
     delegate_to: localhost
+
+  # The same kickstart boots on VMware and Proxmox, where the disks get different device names
+  # (mpx.vmhba... or t10.ATA...), so each datastore goes on the blank disk of its size instead.
+  # Disks of the same size are interchangeable.
+  - name: Create the local datastores at first boot
+    blockinfile:
+      path: "{{ role_path }}/files/{{vm_name}}/KS.CFG"
+      insertafter: EOF
+      marker: "# {mark} LabBuilder local_datastores"
+      block: |
+        %firstboot --interpreter=busybox
+        # local_datastores: a VMFS 6 datastore on the first blank disk of each one's size (MB)
+        ds_make() {
+          for d in $(ls /vmfs/devices/disks/ | grep -v '^vml\.' | grep -vE ':[0-9]+$'); do
+            p=/vmfs/devices/disks/$d
+            [ -e "$p:1" ] && continue
+            total=$(partedUtil get "$p" 2>/dev/null | head -1 | awk '{print $4}')
+            [ -n "$total" ] || continue
+            [ $((total / 2048)) -eq "$2" ] || continue
+            partedUtil mklabel "$p" gpt
+            end=$(partedUtil getUsableSectors "$p" | awk '{print $2}')
+            partedUtil setptbl "$p" gpt "1 2048 $end AA31E02A400F11DB9590000C2911D1B8 0"
+            vmkfstools -C vmfs6 -S "$1" "$p:1"
+            return 0
+          done
+          echo "local_datastores: no blank $2 MB disk for $1"
+        }
+        {% for ds in local_datastores %}
+        ds_make '{{ ds.name }}' {{ (ds.disk.size_gb | int) * 1024 }}
+        {% endfor %}
+    when: local_datastores | default([]) | length > 0
+    delegate_to: localhost

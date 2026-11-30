@@ -285,12 +285,6 @@
         nutanix_lab_domain:     "{{lab_domain_name}}"
         nutanix_lan_prefix_len: "{{lab_lan1_netmask_cidr}}"
 
-# Prepare a freshly deployed vCenter: datacenter, cluster, ESXi hosts, datastore, installer ISOs.
-# Used by stage 2 blueprints, which run inside a lab against its own vCenter (hosts: vsphere_prep).
-# Before the Windows servers, so a stage 2 blueprint can build Windows VMs in that vCenter.
-- import_playbook: playbooks/vsphere_prep.yml
-  when: vcenter_address|default('') != ''
-
 
 # Build Windows Server VMs
 - name: Build Windows Servers
@@ -391,6 +385,7 @@
         hvm_password:    "{{lab_password}}"
 
 # Build ESXi Server(s)
+# Deprecated: nested ESXi from the OVA. Use the esx group (build_from_iso_esx) instead.
 - name: Build Nested ESXi from OVA
   hosts: nestedesx
   gather_facts: false
@@ -777,24 +772,6 @@
         name: hpevme_setup
       when: state | default('present') != 'absent'
 
-# Stage 2: LabBuilder runs again on the lab's Ansible VM, inside the pod, with a blueprint and vars
-# file generated for the lab's own vCenter (roles/stage2). The gateway forwards stage2_ssh_port to it.
-- name: Stage 2 inside the pod
-  hosts: stage2
-  gather_facts: false
-  vars_files:
-    - defaults/main.yml
-    - "{{ mainvars }}"
-    - "{{ credentials }}"
-  tasks:
-    - include_role:
-        name: stage2
-      when: state | default('present') != 'absent'
-      vars:
-        stage2_gateway_vm: "{{lab_prefix | default('')}}gateway"
-        stage2_lan_gateway: "{{lab_lan1_gateway}}"
-        stage2_vm_name: "{{lab_prefix | default('')}}{{inventory_hostname}}"
-
 # Configure the lab's components once everything is built. First the lab runner (lab_runner_hostname):
 # LabBuilder's SSH key and a Python venv, so the configure_* plays below can run their tasks on it
 # when the lab network isn't routed (roles/configure_runner).
@@ -827,3 +804,22 @@
       when:
         - state | default('present') != 'absent'
         - datacenters | default([]) | length > 0
+
+# Stage 2: LabBuilder runs again on the lab's Ansible VM, inside the pod, with a blueprint and vars
+# file generated for the lab's own vCenter (roles/stage2). Last, so the lab's vCenter is already set
+# up by Configure vSphere. The gateway forwards stage2_ssh_port to it.
+- name: Stage 2 inside the pod
+  hosts: stage2
+  gather_facts: false
+  vars_files:
+    - defaults/main.yml
+    - "{{ mainvars }}"
+    - "{{ credentials }}"
+  tasks:
+    - include_role:
+        name: stage2
+      when: state | default('present') != 'absent'
+      vars:
+        stage2_gateway_vm: "{{lab_prefix | default('')}}gateway"
+        stage2_lan_gateway: "{{lab_lan1_gateway}}"
+        stage2_vm_name: "{{lab_prefix | default('')}}{{inventory_hostname}}"

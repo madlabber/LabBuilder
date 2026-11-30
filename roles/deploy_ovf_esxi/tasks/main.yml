@@ -1,4 +1,10 @@
 ---
+- name: Deprecation notice
+  ansible.builtin.debug:
+    msg: >-
+      deploy_ovf_esxi (nested ESXi from the OVA, group nestedesx) is deprecated: build nested ESXi
+      from the ISO with build_from_iso_esx (group esx) instead. See roles/deploy_ovf_esxi/README.md.
+
 - name: parse variables
   include_tasks: parse_vars.yml
 
