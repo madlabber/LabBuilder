@@ -114,6 +114,13 @@
   delegate_to: localhost
   register: cluster_status
   changed_when: false
+  # Right after genesis starts, cluster status can print neither answer yet; until it does,
+  # the cluster would be taken as existing and not created
+  until: >-
+    'unconfigured' in cluster_status.stdout or
+    'state of the cluster' in cluster_status.stdout
+  retries: 20
+  delay: 30
 
 - name: Create the cluster
   ansible.builtin.command:
