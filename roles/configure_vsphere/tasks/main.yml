@@ -4,6 +4,23 @@
 - name: get_gateway_ip
   include_tasks: "{{host_type}}/get_gateway_ip.yml"
 
+- name: Enable proxyjump if required
+  include_tasks: enable_proxyjump.yml
+
+- name: Create vSphere datacenters if it does not exist
+  include_tasks: "create_datacenters.yml"
+
+- name: create clusters if they do not exist
+  include_tasks: "create_clusters.yml"
+
+- name: add hosts to clusters if they do not exist
+  include_tasks: "add_hosts.yml"
+
+## maybe do more here, like setup VDS or VSAN or other tasks in vsphere's cluster setup workflow
+
+- name: Disable proxyjump if required
+  include_tasks: disable_proxyjump.yml
+
 - name: debug
   debug:
     msg: 
