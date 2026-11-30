@@ -275,6 +275,8 @@ all:
         esx02:
           ip_address: 192.168.0.52
           install_iso: "VMware-VMvisor-Installer-8.0U3-24022510.x86_64.iso"
+          create_local_vmfs: 'True'
+          vm_disk1_size_gb: 512
         esx03:
           ip_address: 192.168.0.53
           install_iso: "VMware-VMvisor-Installer-7.0U3n-21930508.x86_64.iso"

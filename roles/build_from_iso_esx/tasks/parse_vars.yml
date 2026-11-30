@@ -1,15 +1,41 @@
-- name: set vmw vars
+- name: set host_type to vmw
   set_fact:
     host_type: "vmw"
   when:
     - vcenter_address ~ esxi_address != ''
 
-- name: set pve vars
+- name: set host_type to pve
   set_fact:
     host_type: "pve"
     pve_vm_datastore: "{{ pve_datastores[vm_datastore]|default(vm_datastore) }}"
   when:
     - pve_address != ''    
+
+- name: map login variables
+  set_fact:
+    vcenter_address: "{{ esxi_address }}"
+    vcenter_username: "{{ esxi_username }}"
+    vcenter_password: "{{ esxi_password }}"
+    vcenter_datacenter: "ha-datacenter"
+  delegate_to: localhost
+  when: 
+    - host_type == "vmw"
+    - vcenter_address|default('') ~ esxi_address|default('') == esxi_address
+
+- name: Add PVE Host to Dynamic Inventory
+  add_host:
+    hostname: temp_host
+    group: "temp_hosts"
+    ansible_host: '{{ pve_address }}'
+    ansible_user: '{{ pve_username }}'
+    ansible_password: '{{ pve_password }}'
+    ansible_ssh_common_args: '-o UserKnownHostsFile=/dev/null -o StrictHostKeyChecking=no'
+  when: host_type == "pve"
+
+- name: Map PVE variable defaults
+  set_fact:
+    pve_vm_datastore: "{{ pve_datastores[vm_datastore]|default(vm_datastore) }}"
+  when: host_type == "pve"
 
 - name: map disk1 vars from nestedesx 
   set_fact:
@@ -37,7 +63,3 @@
   when: 
     - vm_disk1_size_gb|default(0) > 0
     - vm_disk2_size_gb|default(0) > 0
-
-  # Parse host specific vars
-- name: Process vars
-  include_tasks: "{{host_type}}/parse_vars.yml"
