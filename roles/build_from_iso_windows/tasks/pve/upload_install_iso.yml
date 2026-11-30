@@ -7,7 +7,7 @@
 - name: Check if ISO exists locally
   stat:
     path: '{{ playbook_dir }}/files/{{install_iso}}'
-  delegate_to: temp_host
+  delegate_to: localhost  # the copy below reads it from here, not from the Proxmox host
   register: local_install_iso_exists
 
 - name: download install ISO
