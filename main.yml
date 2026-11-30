@@ -1,4 +1,17 @@
 ---
+# Proxmox: add the lab's networks to pve_networks for every host (tasks/pve_lab_networks.yml).
+# A fact set here outranks the vars files, so every play and role below sees them.
+- name: Map the lab networks on Proxmox
+  hosts: all
+  gather_facts: false
+  vars_files:
+    - defaults/main.yml
+    - "{{ mainvars }}"
+  tasks:
+    - name: Map the lab networks to the lab bridge
+      ansible.builtin.include_tasks: tasks/pve_lab_networks.yml
+      when: pve_address | default('') != ''
+
 # - name: print vars
 #   hosts: pfsense
 #   gather_facts: false
@@ -67,6 +80,20 @@
     - defaults/main.yml
     - "{{ mainvars }}"
     - "{{ credentials }}"
+  # The commands run on the DC: through VMware Tools (vm shell) on vCenter or ESXi,
+  # through the QEMU guest agent (qm guest exec) on Proxmox.
+  vars:
+    dns_on_pve: "{{ pve_address | default('') != '' }}"
+    dns_zone_ps: >-
+      try { Add-DnsServerPrimaryZone -NetworkId {{ (lab_lan1_gateway ~ '/' ~ lab_lan1_netmask_cidr) | ansible.utils.ipaddr('network/prefix') }} -ReplicationScope Domain -ErrorAction Stop }
+      catch { if ($_.FullyQualifiedErrorId -notmatch 'WIN32 9609') { throw } }; exit 0
+    dns_forwarder_ps: >-
+      Set-DnsServerForwarder -IPAddress {{ lab_lan1_gateway }} -UseRootHint $true -ErrorAction Stop; Clear-DnsServerCache -Force
+    dns_record_ps: >-
+      Remove-DnsServerResourceRecord -ZoneName {{lab_domain_name}} -RRType A -Name {{ item.name }} -Force -ErrorAction SilentlyContinue;
+      try { Add-DnsServerResourceRecordA -Name {{ item.name }} -ZoneName {{lab_domain_name}} -AllowUpdateAny -IPv4Address {{ item.ip }} -CreatePtr -TimeToLive 01:00:00 -ErrorAction Stop }
+      catch { if ($_.FullyQualifiedErrorId -notmatch 'WIN32 9715') { throw } }; exit 0
+    dns_records: "{{ [{'name': inventory_hostname, 'ip': ip_address}] + extra_dns_records | default([]) }}"
   tasks:
   # Once, for the PTR records below. WIN32 9609: the zone exists, which is fine.
   # (exit 0: powershell -command exits 1 after any error, even a handled one)
@@ -81,9 +108,7 @@
       vm_password: "{{lab_password}}"
       vm_id: "{{lab_prefix | default('')}}{{lab_domain_controller}}"
       vm_shell: 'c:\windows\system32\windowspowershell\v1.0\powershell.exe'
-      vm_shell_args: >-
-        -command "try { Add-DnsServerPrimaryZone -NetworkId {{ (lab_lan1_gateway ~ '/' ~ lab_lan1_netmask_cidr) | ansible.utils.ipaddr('network/prefix') }} -ReplicationScope Domain -ErrorAction Stop }
-        catch { if ($_.FullyQualifiedErrorId -notmatch 'WIN32 9609') { throw } }; exit 0"
+      vm_shell_args: -command "{{ dns_zone_ps }}"
       wait_for_process: true
     delegate_to: localhost
     retries: 10
@@ -92,6 +117,7 @@
     until: zone_result is succeeded
     ignore_errors: yes
     when:
+      - not dns_on_pve
       - lab_domain_controller|default("") != ""
       - inventory_hostname == ansible_play_hosts_all[0]
 
@@ -108,8 +134,7 @@
       vm_password: "{{lab_password}}"
       vm_id: "{{lab_prefix | default('')}}{{lab_domain_controller}}"
       vm_shell: 'c:\windows\system32\windowspowershell\v1.0\powershell.exe'
-      vm_shell_args: >-
-        -command "Set-DnsServerForwarder -IPAddress {{ lab_lan1_gateway }} -UseRootHint $true -ErrorAction Stop; Clear-DnsServerCache -Force"
+      vm_shell_args: -command "{{ dns_forwarder_ps }}"
       wait_for_process: true
     delegate_to: localhost
     retries: 5
@@ -118,6 +143,7 @@
     until: forwarder_result is succeeded
     ignore_errors: yes
     when:
+      - not dns_on_pve
       - lab_domain_controller|default("") != ""
       - inventory_hostname == ansible_play_hosts_all[0]
 
@@ -133,10 +159,7 @@
       vm_password: "{{lab_password}}"
       vm_id: "{{lab_prefix | default('')}}{{lab_domain_controller}}"
       vm_shell: 'c:\windows\system32\windowspowershell\v1.0\powershell.exe'
-      vm_shell_args: >-
-        -command "Remove-DnsServerResourceRecord -ZoneName {{lab_domain_name}} -RRType A -Name {{ item.name }} -Force -ErrorAction SilentlyContinue;
-        try { Add-DnsServerResourceRecordA -Name {{ item.name }} -ZoneName {{lab_domain_name}} -AllowUpdateAny -IPv4Address {{ item.ip }} -CreatePtr -TimeToLive 01:00:00 -ErrorAction Stop }
-        catch { if ($_.FullyQualifiedErrorId -notmatch 'WIN32 9715') { throw } }; exit 0"
+      vm_shell_args: -command "{{ dns_record_ps }}"
       wait_for_process: true
     delegate_to: localhost
     retries: 3
@@ -146,10 +169,79 @@
     ignore_errors: yes
     # this host, plus optional records for machines that aren't inventory hosts, e.g. a VM nested
     # on this host: extra_dns_records: [ { name: vme, ip: 192.168.0.30 } ]
-    loop: "{{ [{'name': inventory_hostname, 'ip': ip_address}] + extra_dns_records | default([]) }}"
+    loop: "{{ dns_records }}"
     loop_control:
       label: "{{ item.name }} {{ item.ip }}"
-    when: lab_domain_controller|default("") != "" and ip_address is defined
+    when: not dns_on_pve and lab_domain_controller|default("") != "" and ip_address is defined
+
+  # Proxmox: the same commands through the DC's QEMU guest agent, from the Proxmox host
+  # (as the Windows role's Proxmox path does). qm prints the command's exit code as JSON.
+  - name: Add DNS records through the DC's guest agent (Proxmox)
+    when:
+      - dns_on_pve
+      - lab_domain_controller|default("") != ""
+      - ip_address is defined
+    block:
+    - name: Add the Proxmox host to the inventory
+      ansible.builtin.add_host:
+        hostname: temp_host
+        group: "temp_hosts"
+        ansible_host: '{{ pve_address }}'
+        ansible_user: '{{ pve_username }}'
+        ansible_password: '{{ pve_password }}'
+        ansible_ssh_common_args: '-o UserKnownHostsFile=/dev/null -o StrictHostKeyChecking=no'
+      no_log: true
+
+    - name: Find the DC on Proxmox
+      ansible.builtin.command: pvesh get /cluster/resources --type vm --output-format json
+      delegate_to: temp_host
+      register: dns_pve_vms
+      changed_when: false
+
+    - name: Keep the DC's VM ID
+      ansible.builtin.set_fact:
+        dns_dc_vmid: >-
+          {{ dns_pve_vms.stdout | from_json
+             | selectattr('name', 'eq', (lab_prefix | default('') ~ lab_domain_controller) | replace('_', '-'))
+             | map(attribute='vmid') | first }}
+
+    - name: Add the reverse lookup zone through the guest agent
+      ansible.builtin.command:
+        argv: [qm, guest, exec, "{{ dns_dc_vmid }}", --timeout, "600", --, powershell.exe, -command, "{{ dns_zone_ps }}"]
+        expand_argument_vars: false  # keep PowerShell's $_ as it is
+      delegate_to: temp_host
+      retries: 10
+      delay: 30
+      register: zone_result
+      until: zone_result.rc == 0 and (zone_result.stdout | from_json).exitcode | default(1) == 0
+      ignore_errors: yes
+      when: inventory_hostname == ansible_play_hosts_all[0]
+
+    - name: Forward the DC's outside lookups to the lab gateway through the guest agent
+      ansible.builtin.command:
+        argv: [qm, guest, exec, "{{ dns_dc_vmid }}", --timeout, "600", --, powershell.exe, -command, "{{ dns_forwarder_ps }}"]
+        expand_argument_vars: false  # keep PowerShell's $_ as it is
+      delegate_to: temp_host
+      retries: 5
+      delay: 30
+      register: forwarder_result
+      until: forwarder_result.rc == 0 and (forwarder_result.stdout | from_json).exitcode | default(1) == 0
+      ignore_errors: yes
+      when: inventory_hostname == ansible_play_hosts_all[0]
+
+    - name: Add DNS record through the guest agent
+      ansible.builtin.command:
+        argv: [qm, guest, exec, "{{ dns_dc_vmid }}", --timeout, "600", --, powershell.exe, -command, "{{ dns_record_ps }}"]
+        expand_argument_vars: false  # keep PowerShell's $_ as it is
+      delegate_to: temp_host
+      retries: 3
+      delay: 10
+      register: result
+      until: result.rc == 0 and (result.stdout | from_json).exitcode | default(1) == 0
+      ignore_errors: yes
+      loop: "{{ dns_records }}"
+      loop_control:
+        label: "{{ item.name }} {{ item.ip }}"
 
 # Nutanix runs before the Windows servers: it writes the lab guide that a
 # Windows VM can pick up through extra_files (see inventories/lab_nutanix.yml)

@@ -1,0 +1,12 @@
+---
+- name: Copy the seed ISO to the datastore
+  community.vmware.vsphere_copy:
+    hostname: '{{ vcenter_address }}'
+    username: '{{ vcenter_username }}'
+    password: '{{ vcenter_password }}'
+    validate_certs: no
+    src: "{{ playbook_dir }}/files/{{ vm_name }}-arizona.iso"
+    datacenter: "{{ vcenter_datacenter }}"
+    datastore: "{{ iso_datastore }}"
+    path: "{{ vm_name }}-arizona.iso"
+  delegate_to: localhost

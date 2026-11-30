@@ -5,7 +5,11 @@
 
 # One unattended copy of HPE's ISO for all hosts (GRUB reads the seed from a CIDATA disk)
 - name: Prepare the unattended install ISO
-  include_tasks: vmw/prepare_iso.yml
+  include_tasks: prepare_iso.yml
+  when: state == "present" or state == "force"
+
+- name: Copy the ISOs to the datastore
+  include_tasks: vmw/upload_isos.yml
   when: state == "present" or state == "force"
 
 - name: Check whether the host VM already exists
@@ -27,8 +31,11 @@
     - state == "present" or state == "force"
     - existing_vm.instance is not defined
   block:
-    - name: Make and upload this host's seed ISO
-      include_tasks: vmw/seed_iso.yml
+    - name: Make this host's seed ISO
+      include_tasks: seed_iso.yml
+
+    - name: Copy the seed ISO to the datastore
+      include_tasks: vmw/upload_seed_iso.yml
 
     - name: Build VM
       include_tasks: vmw/build_vm.yml

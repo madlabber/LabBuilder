@@ -1,9 +1,4 @@
 ---
-- name: HVM hosts are only built on VMware for now
-  ansible.builtin.fail:
-    msg: "build_from_iso_hvm supports VMware targets (vCenter or ESXi) only (pve_address is set)."
-  when: pve_address|default('') != ''
-
 # Standalone ESXi (no vCenter): use the host's login and its built-in datacenter,
 # the same mapping the Windows and CentOS roles use
 - name: Map ESXi login variables
@@ -20,3 +15,9 @@
   include_tasks: vmw_main.yml
   when:
     - vcenter_address|default('') != ''
+    - pve_address|default('') == ''
+
+- name: build vm on PVE
+  include_tasks: pve_main.yml
+  when:
+    - pve_address|default('') != ''

@@ -30,11 +30,31 @@
   delay: 20
   vars:
     stage2_lan_prefix: "{{ (stage2_lan_gateway.split('.'))[:3] | join('.') }}."
+  when: pve_address | default('') == ''
+
+# Proxmox: the gateway's QEMU guest agent reports its addresses (tasks/pve_guest_wan.yml)
+- name: Find the lab gateway's WAN address (Proxmox)
+  when: pve_address | default('') != ''
+  block:
+    - name: Add PVE Host to Dynamic Inventory
+      ansible.builtin.add_host:
+        hostname: temp_host
+        group: "temp_hosts"
+        ansible_host: '{{ pve_address }}'
+        ansible_user: '{{ pve_username }}'
+        ansible_ssh_common_args: '-o UserKnownHostsFile=/dev/null -o StrictHostKeyChecking=no'
+
+    - name: Read the gateway's addresses from Proxmox
+      ansible.builtin.include_tasks: "{{ playbook_dir }}/tasks/pve_guest_wan.yml"
+      vars:
+        pve_guest_name: "{{ stage2_gateway_vm | replace('_', '-') }}"
+        pve_lan_prefix: "{{ (stage2_lan_gateway.split('.'))[:3] | join('.') }}."
 
 - name: Set how to reach the runner
   ansible.builtin.set_fact:
     stage2_wan: >-
-      {{ stage2_gateway.instance | dict2items | selectattr('key', 'match', '^hw_eth')
+      {{ pve_guest_wan_ip if pve_address | default('') != '' else
+         stage2_gateway.instance | dict2items | selectattr('key', 'match', '^hw_eth')
          | map(attribute='value.ipaddresses') | select | flatten
          | select('match', '^[0-9.]+$') | reject('match', '^' ~ (stage2_lan_prefix | regex_escape)) | first }}
     stage2_key: "{{ stage2_ssh_key | expanduser }}"
@@ -70,6 +90,40 @@
   delegate_to: localhost
   vars:
     stage2_pub: "{{ lookup('file', stage2_key ~ '.pub') }}"
+  when: pve_address | default('') == ''
+
+# Proxmox: the same through the runner's QEMU guest agent (the CentOS role installs it)
+- name: Let LabBuilder in with the key (QEMU guest agent on Proxmox)
+  when: pve_address | default('') != ''
+  block:
+    - name: Find the runner on Proxmox
+      ansible.builtin.command: pvesh get /cluster/resources --type vm --output-format json
+      delegate_to: temp_host
+      register: stage2_pve_vms
+      changed_when: false
+
+    - name: Add the key to the runner's root account
+      ansible.builtin.command:
+        argv:
+          - qm
+          - guest
+          - exec
+          - "{{ (stage2_pve_vms.stdout | from_json | selectattr('name', 'eq', stage2_vm_name | replace('_', '-')) | first).vmid }}"
+          - "--"
+          - /usr/bin/sh
+          - -c
+          - >-
+            mkdir -p /root/.ssh && chmod 700 /root/.ssh &&
+            (grep -qF '{{ stage2_pub }}' /root/.ssh/authorized_keys 2>/dev/null || echo '{{ stage2_pub }}' >> /root/.ssh/authorized_keys) &&
+            chmod 600 /root/.ssh/authorized_keys
+      delegate_to: temp_host
+      register: stage2_pve_key
+      # qm prints the command's exit code as JSON; retried while the runner boots and its agent starts
+      until: stage2_pve_key.rc == 0 and (stage2_pve_key.stdout | from_json).exitcode | default(1) == 0
+      retries: 30
+      delay: 20
+      vars:
+        stage2_pub: "{{ lookup('file', stage2_key ~ '.pub') }}"
 
 - name: Wait for SSH to the runner ({{ stage2_wan }}:{{ stage2_ssh_port }})
   ansible.builtin.command: "{{ stage2_ssh }} root@{{ stage2_wan }} true"

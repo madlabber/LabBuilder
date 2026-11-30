@@ -335,6 +335,7 @@
       - ontap_address|default('') != ""
 
 # Handle PVE lab datastore creation
+# (from ONTAP, like the VMware steps above; without ONTAP, vm_datastore is existing Proxmox storage)
   - name: Create Lab Datastore
     community.proxmox.proxmox_storage:
       api_user: '{{ pve_username }}@pam'
@@ -346,11 +347,38 @@
       nfs_options:  
         server: "{{ ontap_svm_address }}"
         export: "/{{ ontap_vol_labs }}/{{ pve_vm_datastore }}"
-    when: host_type == 'pve'  
+    when:
+      - host_type == 'pve'
+      - ontap_address|default('') != ""
 
-# Create pve bridge with no uplinks if require
-  # - name: Create bridge on proxmox if required
-  #   community.proxmox.proxmox:
-      
+# The lab's bridge on Proxmox (tasks/pve_lab_networks.yml): no uplink, VLAN-aware,
+# with each lab network as a VLAN on it
+  - name: Map the lab networks to the lab bridge
+    ansible.builtin.include_tasks: tasks/pve_lab_networks.yml
+    when: host_type == 'pve'
 
+  - name: Check for the lab bridge
+    ansible.builtin.command: pvesh get /nodes/{{ pve_node }}/network/{{ pve_lab_bridge }} --output-format json
+    delegate_to: temp_host
+    register: pve_lab_bridge_check
+    failed_when: false
+    changed_when: false
+    when:
+      - host_type == 'pve'
+      - pve_lab_bridge_used | bool
 
+  - name: Create the lab bridge {{ pve_lab_bridge | default('') }}
+    ansible.builtin.command: >-
+      pvesh create /nodes/{{ pve_node }}/network --iface {{ pve_lab_bridge }} --type bridge
+      --bridge_vlan_aware 1 --autostart 1 --comments "LabBuilder {{ lab_name | default('') }}"
+    delegate_to: temp_host
+    register: pve_lab_bridge_create
+    when:
+      - host_type == 'pve'
+      - pve_lab_bridge_used | bool
+      - pve_lab_bridge_check.rc != 0
+
+  - name: Apply the new network configuration
+    ansible.builtin.command: pvesh set /nodes/{{ pve_node }}/network
+    delegate_to: temp_host
+    when: pve_lab_bridge_create is changed

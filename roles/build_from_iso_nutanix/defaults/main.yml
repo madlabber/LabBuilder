@@ -21,6 +21,7 @@ vm_network:  "VM Network"
 vm_num_cpus:  8
 vm_memory_mb: 49152
 network_device_type: vmxnet3
+pve_network_device_type: virtio    # NIC model on Proxmox
 
 # Disks: scsi0:0-2 in build_vm.yml, which the installer sees as sda, sdb and sdc.
 # The answer file (templates/arizona.cfg.j2) assigns them; the CVM boot disk needs >= 200 GB.
@@ -55,6 +56,10 @@ nutanix_dns_servers: ""                # comma separated
 nutanix_ntp_servers: ""                # comma separated
 nutanix_gateway_vm: "gateway"          # lab gateway VM, forwards SSH to the first CVM
 nutanix_ssh_nat_port: 2222             # gateway WAN port forwarded to the first CVM's port 22
+# Reach the first CVM directly instead, at this address and port, when LabBuilder runs on the lab LAN.
+# On Proxmox a lab with no gateway VM is reached this way, at the first CVM's address by default.
+nutanix_ssh_host: ""
+nutanix_ssh_port: 22
 nutanix_cvm_username: nutanix
 nutanix_cvm_password: "nutanix/4u"     # CE default
 nutanix_admin_password: ""             # new Prism admin password; blank keeps the default

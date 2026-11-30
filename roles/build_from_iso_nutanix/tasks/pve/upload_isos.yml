@@ -1,0 +1,23 @@
+---
+# The unattended CE ISO is about 7 GB; all nodes share one copy, so only the first host copies it.
+- name: Check for the unattended CE ISO on the PVE host
+  ansible.builtin.stat:
+    path: "{{ iso_path }}/{{ nutanix_unattended_iso }}"
+    get_checksum: false
+  delegate_to: temp_host
+  register: pve_install_iso
+  run_once: true
+
+- name: Copy install iso to the PVE host
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/files/{{ nutanix_unattended_iso }}"
+    dest: "{{ iso_path }}/{{ nutanix_unattended_iso }}"
+  delegate_to: temp_host
+  run_once: true
+  when: not pve_install_iso.stat.exists
+
+- name: Copy the seed ISO to the PVE host
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/files/{{ vm_name }}-arizona.iso"
+    dest: "{{ iso_path }}/{{ vm_name }}-arizona.iso"
+  delegate_to: temp_host
