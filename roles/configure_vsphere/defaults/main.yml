@@ -1,0 +1,3 @@
+---
+vsphere_admin_user: administrator@vsphere.local   # its password is lab_password, as the vCenter build sets it
+configure_vsphere_wait: 5400                      # seconds to wait for a vCenter still in its first boot

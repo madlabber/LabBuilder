@@ -1,0 +1,22 @@
+---
+# VMware guest operations in the outer vCenter (or the standalone ESXi host), as root
+- name: Add LabBuilder's key to the runner's root account (VMware Tools)
+  community.vmware.vmware_vm_shell:
+    hostname: '{{ vcenter_address }}'
+    username: '{{ vcenter_username }}'
+    password: '{{ vcenter_password }}'
+    validate_certs: no
+    vm_username: root
+    vm_password: '{{ lab_password }}'
+    vm_id: "{{ lab_prefix | default('') }}{{ inventory_hostname }}"
+    vm_shell: /usr/bin/sh
+    vm_shell_args: >-
+      -c "mkdir -p /root/.ssh && chmod 700 /root/.ssh &&
+      (grep -qF '{{ runner_pub }}' /root/.ssh/authorized_keys 2>/dev/null || echo '{{ runner_pub }}' >> /root/.ssh/authorized_keys) &&
+      chmod 600 /root/.ssh/authorized_keys"
+    wait_for_process: true
+  delegate_to: localhost
+  register: runner_key
+  until: runner_key is succeeded      # VMware Tools may still be starting
+  retries: 30
+  delay: 20

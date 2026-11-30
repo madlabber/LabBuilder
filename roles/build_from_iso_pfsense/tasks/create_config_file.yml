@@ -54,8 +54,12 @@
       external_port: "22"
       internal_port: "22"
       protocol: "tcp"
-      target_ip: "{{ ssh_jumphost }}"
-  when: ssh_jumphost | default('') != ''
+      target_ip: "{{ lab_ssh_jumphost }}"
+    # ssh_jumphost, or else the lab runner's address (lab_runner_hostname, see roles/configure_runner)
+    lab_ssh_jumphost: >-
+      {{ ssh_jumphost | default(hostvars[lab_runner_hostname].ip_address | default('')
+         if lab_runner_hostname | default('') in hostvars else '', true) }}
+  when: lab_ssh_jumphost != ''
 
 - name: set dns_overrides for lan.domain
   set_fact:

@@ -1,0 +1,55 @@
+---
+# The vSphere tasks run wherever vCenter's API answers: here when the lab network is routed, or else
+# on the lab runner (lab_runner_hostname, set up by roles/configure_runner), which LabBuilder
+# reaches over SSH at the gateway's WAN address. vsphere_runner is where they run.
+- name: Check whether vCenter answers from here ({{ vsphere_address }}:443)
+  ansible.builtin.wait_for:
+    host: "{{ vsphere_address }}"
+    port: 443
+    timeout: 3
+  delegate_to: localhost
+  register: vsphere_direct
+  ignore_errors: true
+
+- name: Run the vSphere tasks from here
+  ansible.builtin.set_fact:
+    vsphere_runner: localhost
+  when: vsphere_direct is succeeded
+
+- name: Go through the lab runner
+  when: vsphere_direct is failed
+  block:
+    - name: Find the lab runner
+      ansible.builtin.include_tasks: "{{ playbook_dir }}/tasks/lab_runner.yml"
+
+    - name: Check whether vCenter answers from the lab runner
+      ansible.builtin.wait_for:
+        host: "{{ vsphere_address }}"
+        port: 443
+        timeout: 10
+      delegate_to: lab_runner
+      register: vsphere_via_runner
+      ignore_errors: true
+      ignore_unreachable: true
+      when: lab_runner_name != ''
+
+    - name: Run the vSphere tasks on the lab runner
+      ansible.builtin.set_fact:
+        vsphere_runner: lab_runner
+      when:
+        - lab_runner_name != ''
+        - vsphere_via_runner is succeeded
+        - vsphere_via_runner.unreachable is not defined
+
+- name: Say why {{ inventory_hostname }} is skipped
+  ansible.builtin.debug:
+    msg: >-
+      Can't reach vCenter {{ vsphere_address }}: not from here, and
+      {{ 'not through the lab runner ' ~ lab_runner_name ~ ' at ' ~ gateway_wan_ip | default('?') ~ ':22 (is it set up? see roles/configure_runner)'
+         if lab_runner_name | default('') != '' else 'the lab has no runner (lab_runner_hostname)' }}.
+      Skipping the vSphere configuration.
+  when: vsphere_runner is not defined
+
+- name: Stop here when vCenter can't be reached
+  ansible.builtin.meta: end_host
+  when: vsphere_runner is not defined

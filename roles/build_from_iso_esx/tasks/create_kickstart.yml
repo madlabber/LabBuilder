@@ -56,5 +56,5 @@
       path: "{{ role_path }}/files/{{vm_name}}/KS.CFG"
       regexp: '^install'
       line: 'install --firstdisk=local --overwritevmfs --ignoreprereqwarnings --ignoreprereqerrors --forceunsupportedinstall --novmfsondisk'
-    when: create_local_vmfs == 'False'
+    when: not (create_local_vmfs | default(false) | bool)   # 'False', false or unset (the README default)
     delegate_to: localhost

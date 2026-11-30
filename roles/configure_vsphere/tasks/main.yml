@@ -1,75 +1,29 @@
-- name: parse vars
-  include_tasks: parse_vars.yml
+---
+- name: Parse vars
+  ansible.builtin.include_tasks: parse_vars.yml
 
-- name: get_gateway_ip
-  include_tasks: "{{host_type}}/get_gateway_ip.yml"
+- name: Find a way to reach vCenter
+  ansible.builtin.include_tasks: find_route.yml
 
-- name: Enable proxyjump if required
-  include_tasks: enable_proxyjump.yml
+- name: Wait for the vCenter API ({{ vsphere_address }})
+  community.vmware.vmware_about_info:
+    hostname: "{{ vsphere_address }}"
+    username: "{{ vsphere_admin_user }}"
+    password: "{{ lab_password }}"
+    validate_certs: no
+  delegate_to: "{{ vsphere_runner }}"
+  register: vsphere_about
+  until: vsphere_about is succeeded
+  retries: "{{ (configure_vsphere_wait | int / 60) | int }}"
+  delay: 60
 
-- name: Create vSphere datacenters if it does not exist
-  include_tasks: "create_datacenters.yml"
+- name: Create the datacenters
+  ansible.builtin.include_tasks: create_datacenters.yml
 
-- name: create clusters if they do not exist
-  include_tasks: "create_clusters.yml"
+- name: Create the clusters and set HA and DRS
+  ansible.builtin.include_tasks: create_clusters.yml
 
-- name: add hosts to clusters if they do not exist
-  include_tasks: "add_hosts.yml"
+- name: Add the hosts to their clusters
+  ansible.builtin.include_tasks: add_hosts.yml
 
 ## maybe do more here, like setup VDS or VSAN or other tasks in vsphere's cluster setup workflow
-
-- name: Disable proxyjump if required
-  include_tasks: disable_proxyjump.yml
-
-- name: debug
-  debug:
-    msg: 
-      - "gateway_name: {{ lab_prefix }}gateway"
-      - "Configure vSphere tasks stub"
-      - "vCenter Server: {{ inventory_hostname }}"
-      - "vCenter Address: {{ ip_address | default('')}}"
-      - "vCenter Datacenters {{ datacenters | default('')}}"
-
-# - name: Check if target is directly reachable on SSH
-#   ansible.builtin.wait_for:
-#     host: "{{ ansible_host | default(inventory_hostname) }}"
-#     port: "{{ ansible_port | default(22) }}"
-#     timeout: 3
-#     state: started
-#   delegate_to: localhost
-#   ignore_errors: true
-#   register: direct_ssh_check
-
-# - name: Enable ProxyJump if direct connection failed
-#   ansible.builtin.set_fact:
-#     ansible_ssh_common_args: "{{ ansible_ssh_common_args | default('') }} -o ProxyJump={{ bastion_user }}@{{ bastion_host }}"
-#   when: direct_ssh_check is failed
-
-# - name: Reset SSH connection to apply new ProxyJump settings
-#   ansible.builtin.meta: reset_connection
-#   when: direct_ssh_check is failed
-
-
-#### samples for disabling and re-enabling proxyjump
-# # 1. At the start of the role: save the original value
-# - name: Save original SSH common args
-#   ansible.builtin.set_fact:
-#     _orig_ssh_common_args: "{{ ansible_ssh_common_args | default('') }}"
-
-# # 2. Enable ProxyJump (your existing dynamic logic)
-# - name: Enable ProxyJump if direct connection failed
-#   ansible.builtin.set_fact:
-#     ansible_ssh_common_args: "{{ _orig_ssh_common_args }} -o ProxyJump={{ bastion_user }}@{{ bastion_host }}"
-#   when: direct_ssh_check is failed
-
-# # ... run your common tasks ...
-
-# # 3. At the end of the role: restore original value and reset connection
-# - name: Restore original SSH common args
-#   ansible.builtin.set_fact:
-#     ansible_ssh_common_args: "{{ _orig_ssh_common_args }}"
-#   when: direct_ssh_check is failed
-
-# - name: Reset SSH connection to close the bastion tunnel
-#   ansible.builtin.meta: reset_connection
-#   when: direct_ssh_check is failed

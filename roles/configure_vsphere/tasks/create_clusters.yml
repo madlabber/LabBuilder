@@ -1,0 +1,43 @@
+---
+- name: Create the clusters
+  vmware.vmware.cluster:            # community.vmware.vmware_cluster was removed in community.vmware 6.0
+    hostname: "{{ vsphere_address }}"
+    username: "{{ vsphere_admin_user }}"
+    password: "{{ lab_password }}"
+    validate_certs: no
+    datacenter: "{{ item.datacenter }}"
+    cluster: "{{ item.name }}"
+  delegate_to: "{{ vsphere_runner }}"
+  loop: "{{ vsphere_clusters }}"
+  loop_control:
+    label: "{{ item.datacenter }}/{{ item.name }}"
+
+# HA and DRS are set only where the cluster lists them; otherwise they're left as they are
+- name: Set HA on the clusters
+  vmware.vmware.cluster_ha:
+    hostname: "{{ vsphere_address }}"
+    username: "{{ vsphere_admin_user }}"
+    password: "{{ lab_password }}"
+    validate_certs: no
+    datacenter: "{{ item.datacenter }}"
+    cluster: "{{ item.name }}"
+    enable: "{{ item.ha_enabled | bool }}"
+  delegate_to: "{{ vsphere_runner }}"
+  loop: "{{ vsphere_clusters | selectattr('ha_enabled', 'defined') | list }}"
+  loop_control:
+    label: "{{ item.datacenter }}/{{ item.name }}: {{ item.ha_enabled }}"
+
+- name: Set DRS on the clusters
+  vmware.vmware.cluster_drs:
+    hostname: "{{ vsphere_address }}"
+    username: "{{ vsphere_admin_user }}"
+    password: "{{ lab_password }}"
+    validate_certs: no
+    datacenter: "{{ item.datacenter }}"
+    cluster: "{{ item.name }}"
+    enable: "{{ item.drs_enabled | bool }}"
+    drs_default_vm_behavior: "{{ item.drs_mode | default('fullyAutomated') }}"
+  delegate_to: "{{ vsphere_runner }}"
+  loop: "{{ vsphere_clusters | selectattr('drs_enabled', 'defined') | list }}"
+  loop_control:
+    label: "{{ item.datacenter }}/{{ item.name }}: {{ item.drs_enabled }} {{ item.drs_mode | default('') }}"

@@ -1,0 +1,13 @@
+---
+# The lab gateway's WAN address on Proxmox, from its QEMU guest agent (tasks/pve_guest_wan.yml).
+#   in:  gateway_vm_name, gateway_lan_prefix (e.g. "192.168.0."), temp_host (the Proxmox host)
+#   out: gateway_wan_ip
+- name: Read the lab gateway's addresses from Proxmox
+  ansible.builtin.include_tasks: "{{ playbook_dir }}/tasks/pve_guest_wan.yml"
+  vars:
+    pve_guest_name: "{{ gateway_vm_name | replace('_', '-') }}"
+    pve_lan_prefix: "{{ gateway_lan_prefix }}"
+
+- name: Keep the lab gateway's WAN address
+  ansible.builtin.set_fact:
+    gateway_wan_ip: "{{ pve_guest_wan_ip }}"

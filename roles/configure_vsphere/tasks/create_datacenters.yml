@@ -1,1 +1,13 @@
-# stub 
+---
+- name: Create the datacenters
+  community.vmware.vmware_datacenter:
+    hostname: "{{ vsphere_address }}"
+    username: "{{ vsphere_admin_user }}"
+    password: "{{ lab_password }}"
+    validate_certs: no
+    datacenter_name: "{{ item.name }}"
+    state: present
+  delegate_to: "{{ vsphere_runner }}"
+  loop: "{{ datacenters }}"
+  loop_control:
+    label: "{{ item.name }}"

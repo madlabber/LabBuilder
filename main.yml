@@ -762,18 +762,6 @@
     when: #only run on VMware
       - pve_address|default('') == ''
 
-# This is currently a stub
-- name: Configure vSphere
-  hosts: vcenter
-  gather_facts: false
-  vars_files:
-    - defaults/main.yml
-    - "{{ mainvars }}"
-    - "{{ credentials }}"
-  tasks:
-    - include_role:
-        name: configure_vsphere
-
 # HPE VM Essentials setup, run by stage 2 inside the lab, where the HVM hosts and the ONTAP sim
 # are reachable: ONTAP storage, the Manager VM, its first-time setup and the HVM cluster.
 # The stage 2 blueprint puts the hosts in group hpevme with these settings (roles/hpevme_setup).
@@ -806,3 +794,36 @@
         stage2_gateway_vm: "{{lab_prefix | default('')}}gateway"
         stage2_lan_gateway: "{{lab_lan1_gateway}}"
         stage2_vm_name: "{{lab_prefix | default('')}}{{inventory_hostname}}"
+
+# Configure the lab's components once everything is built. First the lab runner (lab_runner_hostname):
+# LabBuilder's SSH key and a Python venv, so the configure_* plays below can run their tasks on it
+# when the lab network isn't routed (roles/configure_runner).
+- name: Configure the lab runner
+  hosts: all
+  gather_facts: false
+  vars_files:
+    - defaults/main.yml
+    - "{{ mainvars }}"
+    - "{{ credentials }}"
+  tasks:
+    - include_role:
+        name: configure_runner
+      when:
+        - state | default('present') != 'absent'
+        - inventory_hostname == lab_runner_hostname | default('')
+
+# vCenter: datacenters, clusters (HA and DRS) and hosts, from the datacenters list on the vcenter
+# host. Reached directly, or through the lab runner (roles/configure_vsphere).
+- name: Configure vSphere
+  hosts: vcenter
+  gather_facts: false
+  vars_files:
+    - defaults/main.yml
+    - "{{ mainvars }}"
+    - "{{ credentials }}"
+  tasks:
+    - include_role:
+        name: configure_vsphere
+      when:
+        - state | default('present') != 'absent'
+        - datacenters | default([]) | length > 0

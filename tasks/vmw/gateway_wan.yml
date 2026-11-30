@@ -1,0 +1,31 @@
+---
+# The lab gateway's WAN address on VMware (vCenter or a standalone ESXi host): the first IPv4
+# address outside the lab LAN that VMware Tools reports. Retried while the gateway boots.
+#   in:  gateway_vm_name, gateway_lan_prefix (e.g. "192.168.0."), the vcenter_* login
+#        (mapped to esxi_* on a standalone host)
+#   out: gateway_wan_ip
+- name: Find the lab gateway's WAN address ({{ gateway_vm_name }})
+  community.vmware.vmware_guest_info:
+    hostname: '{{ vcenter_address }}'
+    username: '{{ vcenter_username }}'
+    password: '{{ vcenter_password }}'
+    validate_certs: no
+    datacenter: "{{ vcenter_datacenter }}"
+    name: "{{ gateway_vm_name }}"
+  delegate_to: localhost
+  register: gateway_info
+  until: gateway_info.instance is defined and (gateway_wan | length) > 0
+  retries: 30
+  delay: 20
+  vars:
+    gateway_wan: >-
+      {{ gateway_info.instance | default({}) | dict2items | selectattr('key', 'match', '^hw_eth')
+         | map(attribute='value.ipaddresses') | select | flatten
+         | select('match', '^[0-9.]+$') | reject('match', '^' ~ (gateway_lan_prefix | regex_escape)) | list }}
+
+- name: Keep the lab gateway's WAN address
+  ansible.builtin.set_fact:
+    gateway_wan_ip: >-
+      {{ gateway_info.instance | dict2items | selectattr('key', 'match', '^hw_eth')
+         | map(attribute='value.ipaddresses') | select | flatten
+         | select('match', '^[0-9.]+$') | reject('match', '^' ~ (gateway_lan_prefix | regex_escape)) | first }}

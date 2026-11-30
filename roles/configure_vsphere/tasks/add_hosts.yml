@@ -1,1 +1,23 @@
-# stub
+---
+# vmware.vmware.esxi_host reads each host's certificate thumbprint by connecting to it, so this
+# runs where the hosts are reachable (vsphere_runner). The ESXi root password is lab_password.
+- name: Add the hosts to their clusters
+  vmware.vmware.esxi_host:          # community.vmware.vmware_host is removed in community.vmware 7.0
+    hostname: "{{ vsphere_address }}"
+    username: "{{ vsphere_admin_user }}"
+    password: "{{ lab_password }}"
+    validate_certs: no
+    datacenter: "{{ item.datacenter }}"
+    cluster: "{{ item.cluster }}"
+    esxi_host_name: "{{ item.name }}"
+    esxi_username: root
+    esxi_password: "{{ lab_password }}"
+    state: present
+  delegate_to: "{{ vsphere_runner }}"
+  loop: "{{ vsphere_hosts }}"
+  loop_control:
+    label: "{{ item.datacenter }}/{{ item.cluster }}: {{ item.name }}"
+  register: vsphere_add_host
+  until: vsphere_add_host is succeeded
+  retries: 20          # a host may still be finishing its install
+  delay: 30
