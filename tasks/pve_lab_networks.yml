@@ -1,0 +1,38 @@
+---
+# Lab networks on Proxmox. The lab's own bridge plays the part of its vSwitch: isolated (no
+# uplink) and VLAN-aware. Each lab network (lab_lanN_portgroup) is that bridge plus a VLAN tag,
+# the {bridge, vlan} shape pve_networks already uses, so the roles find it under the portgroup
+# name. The tag is lab_lanN_vlan, or 100+N when that isn't set; 0 or 4095 means no tag, so the
+# NIC sees every VLAN (a trunk, as 4095 is on VMware). Entries already in pve_networks win,
+# so labs whose networks are mapped by hand keep working.
+#
+# The bridge name is pve_lab_bridge, or lab_vswitch (else lab_name) with only its letters and
+# digits, cut to 10 characters: Proxmox bridge names are letters and digits, 10 at most.
+- name: Name the lab bridge
+  ansible.builtin.set_fact:
+    pve_lab_bridge: "{{ pve_lab_bridge | default(derived[:10], true) }}"
+  vars:
+    derived: "{{ (lab_vswitch | default(lab_name | default('lab'), true)) | regex_replace('[^A-Za-z0-9]', '') }}"
+
+- name: Map each lab network to the lab bridge
+  ansible.builtin.set_fact:
+    pve_lab_networks: "{{ pve_lab_networks | default({}) | combine({pg: entry}) }}"
+  loop: "{{ range(1, 9) | list }}"
+  loop_control:
+    label: "{{ pg }}"
+  vars:
+    pg: "{{ lookup('ansible.builtin.vars', 'lab_lan' ~ item ~ '_portgroup', default='') }}"
+    vlan: "{{ lookup('ansible.builtin.vars', 'lab_lan' ~ item ~ '_vlan', default='') | string }}"
+    entry: >-
+      {{ {'bridge': pve_lab_bridge} | combine(
+           {} if vlan in ['0', '4095'] else {'vlan': (vlan if vlan != '' else 100 + item) | int}) }}
+  when: pg != ''
+
+- name: Add the lab networks to pve_networks
+  ansible.builtin.set_fact:
+    pve_networks: "{{ pve_lab_networks | default({}) | combine(pve_networks | default({})) }}"
+    # true when a lab network uses the lab bridge, so prep.yml creates it
+    pve_lab_bridge_used: >-
+      {{ (pve_lab_networks | default({})).keys()
+         | map('extract', pve_lab_networks | default({}) | combine(pve_networks | default({})))
+         | selectattr('bridge', 'eq', pve_lab_bridge) | list | length > 0 }}

@@ -1,4 +1,17 @@
 ---
+# Proxmox: add the lab's networks to pve_networks for every host (tasks/pve_lab_networks.yml).
+# A fact set here outranks the vars files, so every play and role below sees them.
+- name: Map the lab networks on Proxmox
+  hosts: all
+  gather_facts: false
+  vars_files:
+    - defaults/main.yml
+    - "{{ mainvars }}"
+  tasks:
+    - name: Map the lab networks to the lab bridge
+      ansible.builtin.include_tasks: tasks/pve_lab_networks.yml
+      when: pve_address | default('') != ''
+
 # - name: print vars
 #   hosts: pfsense
 #   gather_facts: false
