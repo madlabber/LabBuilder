@@ -34,7 +34,7 @@
     vcpus: '{{ vm_num_cpus|int }}'
     memory: '{{ vm_memory_mb |int}}'
     agent: true
-    scsihw: lsi
+    scsihw: pvscsi   # VMware paravirtual: built into the appliance kernel (no lsi driver in its initramfs)
     args: "-cpu host,kvm=off,hv_vendor_id=VMwareVMware,+kvm_pv_unhalt,+kvm_pv_eoi"
   delegate_to: localhost
   register: create_vm

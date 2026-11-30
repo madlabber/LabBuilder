@@ -1,7 +1,10 @@
+# The appliance's PVSCSI driver only scans targets 0-15, so a 17th disk goes on
+# SATA. The SCSI drivers register before ATA, so it still comes last in lsscsi,
+# which is the order the installer hands blank disks to its volumes.
 - name: Create any remaining synthetic/blank data disks required by the appliance layout
   ansible.builtin.command: >
     qm set {{create_vm.vmid}}
-    --scsi{{ item.index }} {{ pve_datastore }}:{{ item.size }}
+    --{{ ('scsi' ~ item.index) if item.index|int < 16 else ('sata' ~ (item.index|int - 16)) }} {{ pve_datastore }}:{{ item.size }}
   delegate_to: temp_host
   loop: "{{ vm_disks }}"
 # for example:
