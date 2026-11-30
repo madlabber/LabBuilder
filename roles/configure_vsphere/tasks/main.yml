@@ -1,39 +1,8 @@
-- name: derive the lan prefix
-  ansible.builtin.set_fact:
-    lan_prefix: "{{ (lab_lan1_gateway.split('.'))[:3] | join('.') }}."
-  when: lab_lan1_gateway | default('') != ''
+- name: parse vars
+  include_tasks: parse_vars.yml
 
-- name: Find the lab gateway's WAN address
-  community.vmware.vmware_guest_info:
-    hostname: '{{ vcenter_address }}'
-    username: '{{ vcenter_username }}'
-    password: '{{ vcenter_password }}'
-    validate_certs: no
-    datacenter: "{{ vcenter_datacenter }}"
-    name: "{{lab_prefix|default('')}}gateway"
-  delegate_to: localhost
-  register: gateway_info
-  until: >-
-    gateway_info.instance is defined and
-    (gateway_info.instance | dict2items | selectattr('key', 'match', '^hw_eth')
-     | map(attribute='value.ipaddresses') | select | flatten
-     | select('match', '^[0-9.]+$') | reject('match', '^' ~ lan_prefix | regex_escape) | list | length) > 0
-  retries: 30
-  delay: 20
-  when: lab_lan1_gateway | default('') != ''
-
-- name: Set the gateway WAN address
-  ansible.builtin.set_fact:
-    gateway_wan_ip: >-
-      {{ gateway_info.instance | dict2items | selectattr('key', 'match', '^hw_eth')
-         | map(attribute='value.ipaddresses') | select | flatten
-         | select('match', '^[0-9.]+$') | reject('match', '^' ~ lan_prefix | regex_escape) | first }}
-  when: gateway_info is defined
-  ignore_errors: true
-
-- name: Debug Gateway info
-  debug:
-    var: gateway_wan_ip
+- name: get_gateway_ip
+  include_tasks: "{{host_type}}/get_gateway_ip.yml"
 
 - name: debug
   debug:
@@ -43,3 +12,47 @@
       - "vCenter Server: {{ inventory_hostname }}"
       - "vCenter Address: {{ ip_address | default('')}}"
       - "vCenter Datacenters {{ datacenters | default('')}}"
+
+# - name: Check if target is directly reachable on SSH
+#   ansible.builtin.wait_for:
+#     host: "{{ ansible_host | default(inventory_hostname) }}"
+#     port: "{{ ansible_port | default(22) }}"
+#     timeout: 3
+#     state: started
+#   delegate_to: localhost
+#   ignore_errors: true
+#   register: direct_ssh_check
+
+# - name: Enable ProxyJump if direct connection failed
+#   ansible.builtin.set_fact:
+#     ansible_ssh_common_args: "{{ ansible_ssh_common_args | default('') }} -o ProxyJump={{ bastion_user }}@{{ bastion_host }}"
+#   when: direct_ssh_check is failed
+
+# - name: Reset SSH connection to apply new ProxyJump settings
+#   ansible.builtin.meta: reset_connection
+#   when: direct_ssh_check is failed
+
+
+#### samples for disabling and re-enabling proxyjump
+# # 1. At the start of the role: save the original value
+# - name: Save original SSH common args
+#   ansible.builtin.set_fact:
+#     _orig_ssh_common_args: "{{ ansible_ssh_common_args | default('') }}"
+
+# # 2. Enable ProxyJump (your existing dynamic logic)
+# - name: Enable ProxyJump if direct connection failed
+#   ansible.builtin.set_fact:
+#     ansible_ssh_common_args: "{{ _orig_ssh_common_args }} -o ProxyJump={{ bastion_user }}@{{ bastion_host }}"
+#   when: direct_ssh_check is failed
+
+# # ... run your common tasks ...
+
+# # 3. At the end of the role: restore original value and reset connection
+# - name: Restore original SSH common args
+#   ansible.builtin.set_fact:
+#     ansible_ssh_common_args: "{{ _orig_ssh_common_args }}"
+#   when: direct_ssh_check is failed
+
+# - name: Reset SSH connection to close the bastion tunnel
+#   ansible.builtin.meta: reset_connection
+#   when: direct_ssh_check is failed
