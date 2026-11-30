@@ -37,6 +37,6 @@
     datacenter: "{{ vcenter_datacenter }}"
     datastore: "{{ iso_datastore }}"
     path: "{{ install_iso }}"
+    timeout: 1800
   delegate_to: localhost
-  ignore_errors: true #if the playbook is being re-run while the vm is on, the iso cannot be replaced
   when: install_iso_exists.failed
