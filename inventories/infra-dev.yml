@@ -9,8 +9,8 @@ all:
     lab_lan1_portgroup: "VM Network"
     lab_lan1_netmask_cidr: "24"
     lab_lan1_netmask: "255.255.255.0"
-    lab_lan1_gateway: "192.168.0.1"
-    lab_lan1_dns_ip: "192.168.0.21"
+    lab_lan1_gateway: "192.168.8.1"
+    lab_lan1_dns_ip: "192.168.8.21"
     lab_domain_name: "lab.test"
     lab_domain_controller: "dc01"
   children:
@@ -18,7 +18,7 @@ all:
       hosts:
         dc01:
           version: "Server2022eval"
-          ip_address: 192.168.0.21
+          ip_address: 192.168.8.21
           extra_files_urls:
             - https://dl.google.com/chrome/install/googlechromestandaloneenterprise64.msi
             - http://the.earth.li/~sgtatham/putty/0.83/w64/putty-64bit-0.83-installer.msi
@@ -44,7 +44,7 @@ all:
     vcenter:
       hosts:
         vc01:
-          ip_address: 192.168.0.50
+          ip_address: 192.168.8.50
           vm_fqdn: "vc01.{{lab_domain_name}}"
           ovf_file: "files/VMware-vCenter-Server-Appliance-8.0.3.01200-25934264_OVF10.ova"
 
@@ -54,8 +54,8 @@ all:
           ontap_version: "9.19.1"       
           ovf_file: files/ONTAPSelect_standalone_9191_ESX_NODAR.ova  
           ontap_deployment_option: ONTAPSelectSmall
-          ontap_node_mgmt_ip:    192.168.0.91
+          ontap_node_mgmt_ip:    192.168.8.91
           ontap_cluster_name:    "ontap"
-          ontap_cluster_mgmt_ip: 192.168.0.90
+          ontap_cluster_mgmt_ip: 192.168.8.90
           vm_data_disk_gb:       1024
 

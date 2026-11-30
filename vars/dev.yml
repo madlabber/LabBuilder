@@ -18,8 +18,8 @@
 ## -------------------------------------------------------------
 ## Designate a primary host for provisioning and delegation:
 ## If this host is managed by vcenter the hostname must match the inventory name
-esxi_hostname: 192.168.0.51
-esxi_address: 192.168.0.51
+esxi_hostname: 192.168.8.51
+esxi_address: 192.168.8.51
 esxi_username: root
 esxi_password: P@ssw0rd
 
