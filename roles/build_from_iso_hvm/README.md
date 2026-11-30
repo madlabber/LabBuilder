@@ -1,6 +1,6 @@
 # build_from_iso_hvm
 
-Builds HPE VM Essentials hosts (HVM OS 26.04) as nested VMs on vCenter, installed unattended
+Builds HPE VM Essentials hosts (HVM OS 26.04) as nested VMs on vCenter or a standalone ESXi host, installed unattended
 from HPE's own ISO (`HPE_HVM_Install_26.04_S6E64-11270.iso` in `files/`).
 
 ## How the unattended install works

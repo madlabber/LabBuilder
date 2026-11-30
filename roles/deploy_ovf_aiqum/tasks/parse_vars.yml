@@ -31,3 +31,14 @@
   when: 
     - host_type == 'pve'
 
+# Standalone ESXi (no vCenter): use the host's login and its built-in datacenter,
+# the same mapping the Windows and CentOS roles use
+- name: Map ESXi login variables
+  ansible.builtin.set_fact:
+    vcenter_address: "{{ esxi_address }}"
+    vcenter_username: "{{ esxi_username }}"
+    vcenter_password: "{{ esxi_password }}"
+    vcenter_datacenter: "ha-datacenter"
+  when:
+    - pve_address|default('') == ''
+    - vcenter_address|default('') == ''
