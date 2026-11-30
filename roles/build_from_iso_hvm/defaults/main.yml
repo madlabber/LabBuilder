@@ -1,5 +1,5 @@
 ---
-# HPE VM Essentials host: HVM OS 26.04 (HPE's custom Ubuntu Server ISO), nested on VMware.
+# HPE VM Essentials host: HVM OS 26.04 (HPE's custom Ubuntu Server ISO), nested on VMware or Proxmox VE.
 # See README.md for how the unattended install works.
 
 state: present
@@ -20,6 +20,7 @@ vm_network:  "VM Network"
 vm_num_cpus:  8
 vm_memory_mb: 49152          # 32 GB minimum; hvm01 also runs the Manager VM (size S, 12 GB)
 network_device_type: vmxnet3
+pve_network_device_type: virtio    # NIC model on Proxmox
 os_disk_gb:   100            # HVM OS (the installer takes the smallest disk); the Manager needs 50 GB free in /var
 data_disk_gb: 200            # left empty: local storage for VMs
 

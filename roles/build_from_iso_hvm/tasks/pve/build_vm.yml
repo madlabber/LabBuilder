@@ -1,0 +1,67 @@
+---
+# The same host as on VMware (vmw/build_vm.yml): UEFI without Secure Boot, the OS disk and an
+# empty data disk on VirtIO SCSI, the unattended installer, this host's seed (CIDATA) and any
+# extra ISOs as CDs (SATA: the q35 machine has no IDE), nested virtualization (cpu: host), and
+# two NICs on the lab LAN, the first with the fixed MAC the seed matches. One socket.
+- name: Build VM
+  community.proxmox.proxmox_kvm:
+    api_user: '{{ pve_username }}@pam'
+    api_password: '{{ pve_password }}'
+    api_host: '{{ pve_address }}'
+    validate_certs: false
+    node: "{{ pve_node }}"
+    name: '{{ pve_vm_name }}'
+    state: present
+    ostype: l26
+    machine: q35
+    bios: ovmf
+    efidisk0:
+      storage: '{{ pve_vm_datastore }}'
+      format: raw
+      efitype: 4m
+      pre_enrolled_keys: false
+    cpu: host
+    sockets: 1
+    cores: '{{ vm_num_cpus | int }}'
+    memory: '{{ vm_memory_mb | int }}'
+    balloon: 0
+    scsihw: virtio-scsi-pci
+    scsi:
+      scsi0: "{{ pve_vm_datastore }}:{{ os_disk_gb }}"     # HVM OS
+      scsi1: "{{ pve_vm_datastore }}:{{ data_disk_gb }}"   # local VM storage
+    sata: "{{ hvm_cdroms }}"
+    net:
+      net0: "{{ pve_network_device_type }}={{ hvm_mac }},bridge={{ lan.bridge }}{{ (',tag=' ~ lan.vlan) if lan.vlan is defined else '' }}"
+      net1: "{{ pve_network_device_type }},bridge={{ lan.bridge }}{{ (',tag=' ~ lan.vlan) if lan.vlan is defined else '' }}"
+    boot: "order=scsi0;sata0"
+  vars:
+    lan: "{{ pve_networks[vm_network] }}"
+    hvm_cdroms: >-
+      {%- set isos = [hvm_auto_iso, hvm_seed_iso] + hvm_extra_isos -%}
+      {%- set out = {} -%}
+      {%- for iso in isos -%}
+      {%- set _ = out.update({'sata' ~ loop.index0: iso_datastore ~ ':iso/' ~ iso ~ ',media=cdrom'}) -%}
+      {%- endfor -%}
+      {{ out }}
+  delegate_to: localhost
+  register: deploy_vm
+  retries: 3
+  delay: 10
+  until: deploy_vm is succeeded
+
+# The install runs on its own (about 15 minutes) and reboots into HVM OS from the disk.
+- name: Power on (starts the unattended install)
+  community.proxmox.proxmox_kvm:
+    api_user: '{{ pve_username }}@pam'
+    api_password: '{{ pve_password }}'
+    api_host: '{{ pve_address }}'
+    validate_certs: false
+    node: "{{ pve_node }}"
+    name: '{{ pve_vm_name }}'
+    state: started
+  delegate_to: localhost
+  # the API can take a few seconds to find a VM it has just created
+  register: start_vm
+  retries: 3
+  delay: 10
+  until: start_vm is succeeded

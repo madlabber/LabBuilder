@@ -1,0 +1,34 @@
+---
+- name: Check for the unattended ISO on the datastore
+  community.vmware.vsphere_file:
+    hostname: '{{ vcenter_address }}'
+    username: '{{ vcenter_username }}'
+    password: '{{ vcenter_password }}'
+    validate_certs: no
+    datacenter: "{{ vcenter_datacenter }}"
+    datastore: "{{ iso_datastore }}"
+    path: "{{ item }}"
+    state: file
+  loop: "{{ [hvm_auto_iso] + (groups[hvm_group | default('hvm')] | map('extract', hostvars, 'hvm_extra_isos') | select('defined') | flatten | unique) }}"
+  register: hvm_iso_exists
+  delegate_to: localhost
+  run_once: true
+  ignore_errors: true
+
+# About 4 GB each; every host shares one copy
+- name: Copy the ISOs to the datastore
+  community.vmware.vsphere_copy:
+    hostname: '{{ vcenter_address }}'
+    username: '{{ vcenter_username }}'
+    password: '{{ vcenter_password }}'
+    validate_certs: no
+    src: "{{ playbook_dir }}/files/{{ item.item }}"
+    datacenter: "{{ vcenter_datacenter }}"
+    datastore: "{{ iso_datastore }}"
+    path: "{{ item.item }}"
+    timeout: 3600
+  loop: "{{ hvm_iso_exists.results | selectattr('failed') | list }}"
+  loop_control:
+    label: "{{ item.item }}"
+  delegate_to: localhost
+  run_once: true

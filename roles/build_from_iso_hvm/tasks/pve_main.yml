@@ -1,0 +1,58 @@
+---
+# Proxmox VE: the host VM is built through the Proxmox API (community.proxmox), and the
+# ISOs are copied to the host's ISO storage over SSH, like the other roles' Proxmox paths.
+- name: Add PVE Host to Dynamic Inventory
+  ansible.builtin.add_host:
+    hostname: temp_host
+    group: "temp_hosts"
+    ansible_host: '{{ pve_address }}'
+    ansible_user: '{{ pve_username }}'
+    ansible_ssh_common_args: '-o UserKnownHostsFile=/dev/null -o StrictHostKeyChecking=no'
+
+- name: pve substitutions
+  ansible.builtin.set_fact:
+    pve_vm_name: '{{ vm_name | replace("_", "-") }}'
+    pve_vm_datastore: "{{ pve_datastores[vm_datastore] | default(vm_datastore) }}"
+
+- name: remove if absent or forced
+  include_tasks: pve/absent.yml
+  when: state == "absent" or state == "force"
+
+# One unattended copy of HPE's ISO for all hosts (GRUB reads the seed from a CIDATA disk)
+- name: Prepare the unattended install ISO
+  include_tasks: prepare_iso.yml
+  when: state == "present" or state == "force"
+
+- name: Copy the ISOs to the PVE host
+  include_tasks: pve/upload_isos.yml
+  when: state == "present" or state == "force"
+
+- name: Check whether the host VM already exists
+  community.proxmox.proxmox_vm_info:
+    api_user: '{{ pve_username }}@pam'
+    api_password: '{{ pve_password }}'
+    api_host: '{{ pve_address }}'
+    validate_certs: false
+    node: "{{ pve_node }}"
+    name: '{{ pve_vm_name }}'
+  delegate_to: localhost
+  register: existing_vm
+  when: state == "present" or state == "force"
+
+# An installed host is left alone; use state=force to rebuild it.
+- name: Build and install a new host
+  when:
+    - state == "present" or state == "force"
+    - existing_vm.proxmox_vms | default([]) | length == 0
+  block:
+    - name: Make this host's seed ISO
+      include_tasks: seed_iso.yml
+
+    - name: Copy the seed ISO to the PVE host
+      ansible.builtin.copy:
+        src: "{{ playbook_dir }}/files/{{ hvm_seed_iso }}"
+        dest: "{{ iso_path }}/{{ hvm_seed_iso }}"
+      delegate_to: temp_host
+
+    - name: Build VM
+      include_tasks: pve/build_vm.yml

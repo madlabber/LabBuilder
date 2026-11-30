@@ -1,0 +1,20 @@
+---
+# About 4 GB each; every host shares one copy
+- name: Check for the ISOs on the PVE host
+  ansible.builtin.stat:
+    path: "{{ iso_path }}/{{ item }}"
+    get_checksum: false
+  loop: "{{ [hvm_auto_iso] + (groups[hvm_group | default('hvm')] | map('extract', hostvars, 'hvm_extra_isos') | select('defined') | flatten | unique) }}"
+  register: hvm_iso_exists
+  delegate_to: temp_host
+  run_once: true
+
+- name: Copy the ISOs to the PVE host
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/files/{{ item.item }}"
+    dest: "{{ iso_path }}/{{ item.item }}"
+  loop: "{{ hvm_iso_exists.results | rejectattr('stat.exists') | list }}"
+  loop_control:
+    label: "{{ item.item }}"
+  delegate_to: temp_host
+  run_once: true

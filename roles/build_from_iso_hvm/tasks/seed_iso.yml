@@ -81,15 +81,3 @@
     path: "{{ hvm_seed_dir }}"
     state: absent
   delegate_to: localhost
-
-- name: Copy the seed ISO to the datastore
-  community.vmware.vsphere_copy:
-    hostname: '{{ vcenter_address }}'
-    username: '{{ vcenter_username }}'
-    password: '{{ vcenter_password }}'
-    validate_certs: no
-    src: "{{ playbook_dir }}/files/{{ hvm_seed_iso }}"
-    datacenter: "{{ vcenter_datacenter }}"
-    datastore: "{{ iso_datastore }}"
-    path: "{{ hvm_seed_iso }}"
-  delegate_to: localhost
