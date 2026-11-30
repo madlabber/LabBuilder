@@ -30,8 +30,6 @@
     cpu: "host"
     net: 
       net0: "vmxnet3,bridge={{pve_networks[vm_network].bridge }}{{ (pve_networks[vm_network].vlan is defined) | ternary(',tag=' ~ (pve_networks[vm_network].vlan | default('')), '') }}"
-    ide:
-      ide0: "{{iso_datastore}}:iso/{{vm_name}}-ovfenv.iso,media=cdrom"
     sockets: '{{ vm_num_cpus|int }}'
     vcpus: '{{ vm_num_cpus|int }}'
     memory: '{{ vm_memory_mb |int}}'

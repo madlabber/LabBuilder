@@ -1,0 +1,103 @@
+# Proxmox has no VMware guestinfo, so the appliance can't read the OVF settings
+# that vSphere passes in guestinfo.ovfEnv (and it never looks for an ovf-env.xml
+# on a CD). Its installer reads every setting through /bin/install-parameter,
+# which checks /etc/vmware/install-defaults/<name> first. So write the settings
+# there, on the imported root disk, before the first boot. The installer wipes
+# the password files itself once the install is done (prune-sensitive-info).
+
+- name: Find the OVF in the extracted OVA
+  ansible.builtin.find:
+    paths: "{{ playbook_dir }}/files/{{ vm_name }}"
+    patterns: "*.ovf"
+  delegate_to: localhost
+  register: vcsa_ovf
+
+- name: Read the OVF's install parameters and their defaults
+  ansible.builtin.command:
+    argv:
+      - "{{ ansible_playbook_python }}"
+      - "{{ role_path }}/files/ovf_cis_defaults.py"
+      - "{{ vcsa_ovf.files[0].path }}"
+  delegate_to: localhost
+  changed_when: false
+  register: vcsa_ovf_defaults
+
+# The same values vmw_main.yml passes as guestinfo.cis.* properties.
+- name: Set the install parameters (the OVF defaults plus this lab's values)
+  ansible.builtin.set_fact:
+    vcsa_install_params: >-
+      {{ vcsa_ovf_defaults.stdout | from_json | combine({
+           'appliance.net.addr.family': 'ipv4',
+           'appliance.net.mode': vm_net_mode,
+           'appliance.net.addr': vm_address,
+           'appliance.net.pnid': vm_fqdn | default(vm_address),
+           'appliance.net.prefix': vm_netmask_cidr | string,
+           'appliance.net.gateway': vm_gateway,
+           'appliance.net.dns.servers': vm_dns_server,
+           'appliance.root.passwd': vm_password,
+           'deployment.autoconfig': vm_autoconfig | string,
+           'vmdir.password': vm_password,
+           'appliance.ssh.enabled': vm_enable_ssh | string,
+         }) }}
+  no_log: true
+
+# One appliance root disk at a time: they all use the same LVM volume group name.
+- name: Write the install parameters to the appliance's root disk
+  throttle: 1
+  block:
+    - name: Attach the root disk (scsi0) on the Proxmox host and mount it
+      ansible.builtin.shell:
+        executable: /bin/bash
+        cmd: |
+          set -euo pipefail
+          vol=$(qm config {{ create_vm.vmid }} | sed -n 's/^scsi0: \([^,]*\).*/\1/p')
+          img=$(pvesm path "$vol")
+          case "$img" in *.qcow2) fmt=qcow2 ;; *.vmdk) fmt=vmdk ;; *) fmt=raw ;; esac
+          modprobe nbd max_part=16
+          nbd=""
+          for d in /sys/block/nbd*; do
+            if [ "$(cat "$d/size")" = 0 ]; then nbd=/dev/${d##*/}; break; fi
+          done
+          [ -n "$nbd" ] || { echo "no free nbd device" >&2; exit 1; }
+          qemu-nbd -f "$fmt" -c "$nbd" "$img"
+          # The partitions show up a moment after qemu-nbd connects
+          pv=""
+          for i in $(seq 30); do
+            udevadm settle
+            pv=$(lsblk -nrpo NAME,FSTYPE "$nbd" | awk '$2 == "LVM2_member" {print $1; exit}')
+            [ -n "$pv" ] && break
+            sleep 1
+          done
+          [ -n "$pv" ] || { echo "no LVM partition on the root disk" >&2; qemu-nbd -d "$nbd"; exit 1; }
+          vg=$(pvs --devices "$pv" --noheadings -o vg_name "$pv" | tr -d ' ')
+          vgchange --devices "$pv" -ay "$vg" >/dev/null
+          lv=$(lvs --devices "$pv" --noheadings -o lv_path "$vg" | tr -d ' ' | head -1)
+          mnt=/mnt/labbuilder-vcsa-{{ create_vm.vmid }}
+          mkdir -p "$mnt"
+          mount "$lv" "$mnt"
+          mkdir -p "$mnt/etc/vmware/install-defaults"
+          echo "{\"nbd\": \"$nbd\", \"pv\": \"$pv\", \"vg\": \"$vg\", \"mnt\": \"$mnt\"}"
+      delegate_to: temp_host
+      register: vcsa_root_attach
+
+    - name: Write one file per install parameter
+      ansible.builtin.copy:
+        dest: "{{ (vcsa_root_attach.stdout | from_json).mnt }}/etc/vmware/install-defaults/{{ item.key }}"
+        content: "{{ item.value }}"
+        mode: '0644'
+      loop: "{{ vcsa_install_params | dict2items }}"
+      delegate_to: temp_host
+      no_log: true
+
+  always:
+    - name: Unmount and detach the root disk
+      ansible.builtin.shell:
+        executable: /bin/bash
+        cmd: |
+          umount "{{ att.mnt }}" 2>/dev/null; rmdir "{{ att.mnt }}" 2>/dev/null
+          vgchange --devices "{{ att.pv }}" -an "{{ att.vg }}" >/dev/null 2>&1
+          qemu-nbd -d "{{ att.nbd }}" >/dev/null
+      vars:
+        att: "{{ vcsa_root_attach.stdout | from_json }}"
+      delegate_to: temp_host
+      when: vcsa_root_attach.stdout | default('') is search('nbd')
