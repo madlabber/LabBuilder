@@ -1,0 +1,58 @@
+---
+# The same layout as the VMware VM (vmw/build_vm.yml): three disks the installer sees as sda,
+# sdb and sdc, the unattended CE ISO and the node's seed ISO as CDs, and nested virtualization
+# (cpu: host). The disks get serial numbers, which the installer and the CVM need, and report
+# as SSD. The VM boots from disk first: empty on first boot, so the installer CD boots.
+- name: Build VM
+  community.proxmox.proxmox_kvm:
+    api_user: '{{ pve_username }}@pam'
+    api_password: '{{ pve_password }}'
+    api_host: '{{ pve_address }}'
+    validate_certs: false
+    node: "{{ pve_node }}"
+    name: '{{ pve_vm_name }}'
+    state: present
+    ostype: l26
+    cpu: host
+    sockets: 1
+    cores: '{{ vm_num_cpus | int }}'
+    memory: '{{ vm_memory_mb | int }}'
+    balloon: 0
+    scsihw: virtio-scsi-pci
+    scsi:
+      scsi0: "{{ pve_vm_datastore }}:{{ hyp_disk_gb }},serial={{ serial }}0,ssd=1"    # AHV boot
+      scsi1: "{{ pve_vm_datastore }}:{{ cvm_disk_gb }},serial={{ serial }}1,ssd=1"    # CVM boot
+      scsi2: "{{ pve_vm_datastore }}:{{ data_disk_gb }},serial={{ serial }}2,ssd=1"   # data
+    ide:
+      ide2: "{{ iso_datastore }}:iso/{{ nutanix_unattended_iso }},media=cdrom"
+      ide0: "{{ iso_datastore }}:iso/{{ vm_name }}-arizona.iso,media=cdrom"    # the node's answer file
+    net:
+      net0: "{{ pve_network_device_type }},bridge={{ pve_networks[vm_network].bridge }}{{ (',tag=' ~ pve_networks[vm_network].vlan) if pve_networks[vm_network].vlan is defined else '' }}"
+    boot: "order=scsi0;ide2"
+  vars:
+    # a disk serial is at most 20 characters; this one is unique to the VM name
+    serial: "{{ (pve_vm_name | hash('md5'))[:16] }}"
+  delegate_to: localhost
+  register: deploy_vm
+  retries: 3
+  delay: 10
+  until: deploy_vm is succeeded
+
+# The unattended CE ISO boots straight into the installer, which reads the node's answer file
+# from the seed ISO, images AHV and the CVM, and reboots into AHV. create_cluster.yml then waits
+# for every CVM.
+- name: Power-On the virtual machine
+  community.proxmox.proxmox_kvm:
+    api_user: '{{ pve_username }}@pam'
+    api_password: '{{ pve_password }}'
+    api_host: '{{ pve_address }}'
+    validate_certs: false
+    node: "{{ pve_node }}"
+    name: '{{ pve_vm_name }}'
+    state: started
+  delegate_to: localhost
+  # the API can take a few seconds to find a VM it has just created
+  register: start_vm
+  retries: 3
+  delay: 10
+  until: start_vm is succeeded

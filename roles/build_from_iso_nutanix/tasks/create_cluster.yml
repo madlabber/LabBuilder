@@ -3,11 +3,20 @@
 # every node is installed. The lab network is isolated, so the CVM is reached
 # through the lab gateway, which forwards {{ nutanix_ssh_nat_port }} on its WAN
 # address to the first CVM's port 22 (see nat_rules in the inventory).
+# With nutanix_ssh_host set, or on Proxmox, LabBuilder connects to the CVM directly
+# instead, so it has to run on the lab LAN (for example from a runner in the lab).
 
 - name: Collect the CVM addresses
   ansible.builtin.set_fact:
     nutanix_cvm_ips: "{{ groups[nutanix_group] | map('extract', hostvars, 'cvm_address') | list }}"
     nutanix_lan_prefix: "{{ (vm_gateway.split('.'))[:3] | join('.') }}."
+
+# On Proxmox the gateway's WAN address isn't looked up, so the default is the first CVM itself
+- name: Reach the first CVM directly
+  ansible.builtin.set_fact:
+    nutanix_cvm_ssh_host: "{{ nutanix_ssh_host if nutanix_ssh_host != '' else nutanix_cvm_ips[0] }}"
+    nutanix_cvm_ssh_port: "{{ nutanix_ssh_port }}"
+  when: nutanix_ssh_host != '' or pve_address | default('') != ''
 
 - name: Find the lab gateway's WAN address
   community.vmware.vmware_guest_info:
@@ -26,6 +35,7 @@
      | select('match', '^[0-9.]+$') | reject('match', '^' ~ nutanix_lan_prefix | regex_escape) | list | length) > 0
   retries: 30
   delay: 20
+  when: nutanix_cvm_ssh_host is not defined
 
 - name: Set the gateway WAN address
   ansible.builtin.set_fact:
@@ -33,6 +43,13 @@
       {{ gateway_info.instance | dict2items | selectattr('key', 'match', '^hw_eth')
          | map(attribute='value.ipaddresses') | select | flatten
          | select('match', '^[0-9.]+$') | reject('match', '^' ~ nutanix_lan_prefix | regex_escape) | first }}
+  when: nutanix_cvm_ssh_host is not defined
+
+- name: Reach the first CVM through the gateway
+  ansible.builtin.set_fact:
+    nutanix_cvm_ssh_host: "{{ nutanix_gateway_wan_ip }}"
+    nutanix_cvm_ssh_port: "{{ nutanix_ssh_nat_port }}"
+  when: nutanix_cvm_ssh_host is not defined
 
 # The CVM commands run on this host through files/cvm_ssh.py (paramiko), which
 # reconnects and retries until the command succeeds: the CVM reboots once
@@ -41,9 +58,9 @@
   ansible.builtin.set_fact:
     cvm_ssh: >-
       {{ [ansible_playbook_python, role_path ~ '/files/cvm_ssh.py',
-          nutanix_gateway_wan_ip, nutanix_ssh_nat_port | string, nutanix_cvm_username] }}
+          nutanix_cvm_ssh_host, nutanix_cvm_ssh_port | string, nutanix_cvm_username] }}
 
-- name: Wait for genesis on every CVM ({{ nutanix_gateway_wan_ip }}:{{ nutanix_ssh_nat_port }})
+- name: Wait for genesis on every CVM ({{ nutanix_cvm_ssh_host }}:{{ nutanix_cvm_ssh_port }})
   ansible.builtin.command:
     argv: "{{ cvm_ssh + [nutanix_cluster_wait | string,
             'for ip in ' ~ (nutanix_cvm_ips | join(' ')) ~ '; do timeout 3 bash -c \"</dev/tcp/$ip/2100\" || exit 1; done'] }}"
@@ -131,7 +148,7 @@
   ansible.builtin.debug:
     msg:
       - "Prism: https://{{ nutanix_cluster_vip or nutanix_cvm_ips[0] }}:9440 (inside the lab)"
-      - "Prism through the gateway: https://{{ nutanix_gateway_wan_ip }}:9440 (if the gateway forwards 9440)"
+      - "{{ ('Prism through the gateway: https://' ~ nutanix_gateway_wan_ip ~ ':9440 (if the gateway forwards 9440)') if nutanix_gateway_wan_ip is defined else 'Prism is only reachable inside the lab' }}"
       - "First sign-in asks for a Nutanix .NEXT (my.nutanix.com) account; the cluster needs internet access for that."
   when: nutanix_create_cluster | bool
 
