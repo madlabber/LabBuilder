@@ -48,7 +48,7 @@
         
         # Suppress ESXi Shell warning
         esxcli system settings advanced set -o /UserVars/SuppressShellWarning -i 1
-    when: enable_ssh == 'True'
+    when: enable_ssh | default(true) | bool   # 'True', true or unset (the README default)
     delegate_to: localhost
 
   - name: Disable local vmfs creation
