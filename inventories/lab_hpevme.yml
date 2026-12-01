@@ -167,7 +167,7 @@ all:
                 vm_memory_mb: 2048
                 vm_num_cpus: 2
                 vm_disk_gb: 20
-          # the HVM hosts, for roles/hpevme_setup
+          # the HVM hosts, for roles/configure_hpevme
           hpevme:
             hosts:
               hvm01: { ansible_host: 192.168.0.31 }
