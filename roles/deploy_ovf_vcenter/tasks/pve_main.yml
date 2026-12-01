@@ -14,20 +14,14 @@
 - name: extract ova
   include_tasks: pve/extract_ova.yml
 
-- name: create config file
-  include_tasks: pve/create_config_file.yml
-
-- name: create config iso
-  include_tasks: pve/create_config_iso.yml
-
-- name: upload config iso
-  include_tasks: pve/upload_config_iso.yml
-
 - name: upload disks
   include_tasks: pve/upload_disks.yml
 
 - name: build vm
   include_tasks: pve/build_vm.yml
+
+- name: write the install parameters to the root disk
+  include_tasks: pve/install_params.yml
 
 - name: create disks
   include_tasks: pve/create_disks.yml
