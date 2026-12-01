@@ -1,3 +1,12 @@
+## This inventory builds the dev infrastructure lab environment. 
+## It can target a physical or nested standalone esx host 
+## esx01.lab.test (192.168.8.51) with a gateway of 192.168.8.1/24
+## It is intended for use with the dev-esx.yml playbook.
+##
+## make build infra-dev config=dev-esx 
+##
+
+
 all:
   hosts:
   vars:
@@ -8,9 +17,10 @@ all:
     lab_wan_portgroup: "VM Network"
     lab_lan1_portgroup: "VM Network"
     lab_lan1_netmask_cidr: "24"
+    lab_lan1_prefix: "192.168.8"
     lab_lan1_netmask: "255.255.255.0"
-    lab_lan1_gateway: "192.168.0.1"
-    lab_lan1_dns_ip: "192.168.0.21"
+    lab_lan1_gateway: "{{lab_lan1_prefix}}.1"
+    lab_lan1_dns_ip: "{{lab_lan1_prefix}}.21"
     lab_domain_name: "lab.test"
     lab_domain_controller: "dc01"
   children:
@@ -18,7 +28,7 @@ all:
       hosts:
         dc01:
           version: "Server2022eval"
-          ip_address: 192.168.0.21
+          ip_address: "{{lab_lan1_prefix}}.21"
           extra_files_urls:
             - https://dl.google.com/chrome/install/googlechromestandaloneenterprise64.msi
             - http://the.earth.li/~sgtatham/putty/0.83/w64/putty-64bit-0.83-installer.msi
@@ -27,6 +37,24 @@ all:
             - MsiExec.exe /i E:\files\googlechromestandaloneenterprise64.msi /qn
             # Install Putty
             - "MsiExec.exe /i E:\\files\\putty-64bit-0.83-installer.msi /qn"
+            # Pre-populate Forward (A) and Reverse (PTR) records
+            - |
+              $records = @{
+                "ansible"  = "{{lab_lan1_prefix}}.14"
+                "vc01"     = "{{lab_lan1_prefix}}.50"
+                "esx01"    = "{{lab_lan1_prefix}}.51"
+                "ontap"    = "{{lab_lan1_prefix}}.90"
+                "ontap-01" = "{{lab_lan1_prefix}}.91"
+              }
+              foreach ($hostName in $records.Keys) {
+                Add-DnsServerResourceRecordA -Name $hostName -ZoneName "lab.test" -IPv4Address $records[$hostName] -CreatePtr -AllowUpdateAny -ErrorAction SilentlyContinue
+              }
+            # Enable NTP Server on dc01
+            - |
+              Set-ItemProperty -Path "HKLM:\SYSTEM\CurrentControlSet\Services\W32Time\TimeProviders\NtpServer" -Name "Enabled" -Value 1
+              Set-ItemProperty -Path "HKLM:\SYSTEM\CurrentControlSet\Services\W32Time\Config" -Name "AnnounceFlags" -Value 5
+              Restart-Service w32time
+
     centos:
       hosts:
         # ansible:
@@ -44,13 +72,13 @@ all:
     vcenter:
       hosts:
         vc01:
-          ip_address: 192.168.8.50
+          ip_address: "{{lab_lan1_prefix}}.50"
           vm_fqdn: "vc01.{{lab_domain_name}}"
           ovf_file: "files/VMware-vCenter-Server-Appliance-8.0.3.01200-25934264_OVF10.ova"
           datacenters:
           - name: "Datacenter"
             clusters:
-            - name: "hlod"
+            - name: "Cluster"
               ha_enabled: true
               drs_enabled: true
               drs_mode: "fullyAutomated" # Options: fullyAutomated, partiallyAutomated, manual
@@ -63,8 +91,8 @@ all:
           ontap_version: "9.19.1"       
           ovf_file: files/ONTAPSelect_standalone_9191_ESX_NODAR.ova  
           ontap_deployment_option: ONTAPSelectSmall
-          ontap_node_mgmt_ip:    192.168.0.91
+          ontap_node_mgmt_ip:    "{{lab_lan1_prefix}}.91"
           ontap_cluster_name:    "ontap"
-          ontap_cluster_mgmt_ip: 192.168.0.90
+          ontap_cluster_mgmt_ip:  "{{lab_lan1_prefix}}.90"
           vm_data_disk_gb:       1024
 

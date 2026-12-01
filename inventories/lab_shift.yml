@@ -14,6 +14,7 @@ all:
     lab_lan1_dns_ip: "192.168.0.11"
     lab_domain_name:   "lab.test"
     lab_domain_controller: "dc01"
+    lab_runner_hostname: "ansible"
   children:
     pfsense:
       hosts:

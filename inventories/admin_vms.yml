@@ -82,10 +82,14 @@ all:
     centos:
       hosts:
         ansible:
-          ip_address: 192.168.123.24
+          ip_address: 192.168.121.14
+          vm_disk_gb: 120
+          install_ansible: true
+          install_xrdp: true
       vars:
         distro: "alma"
-        version: "8"
+        version: "9"
+
 
     # aiqum:
     #   hosts:

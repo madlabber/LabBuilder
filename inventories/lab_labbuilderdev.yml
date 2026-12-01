@@ -90,6 +90,11 @@ all:
           ip_address: 192.168.8.14
           install_ansible: true
           install_xrdp: true
+          extra_commands:
+            - sudo dnf install -y epel-release
+            - sudo dnf install -y remmina remmina-plugins-rdp remmina-plugins-vnc
+            - sudo dnf install -y make
+            
       vars:
         distro: "alma"
         version: "9"
