@@ -1,33 +1,57 @@
-- name: set host_type to vmw
-  set_fact:
+---
+# Where the lab is built (host_type): vmw for vCenter or a standalone ESXi host, pve for Proxmox
+- name: Set host_type to vmw
+  ansible.builtin.set_fact:
     host_type: "vmw"
-  when:
-    - vcenter_address ~ esxi_address != ''
+  when: pve_address | default('') == ''
 
-- name: set host_type to pve
-  set_fact:
+- name: Set host_type to pve
+  ansible.builtin.set_fact:
     host_type: "pve"
-    pve_vm_datastore: "{{ pve_datastores[vm_datastore]|default(vm_datastore) }}"
-  when:
-    - pve_address != ''    
+  when: pve_address | default('') != ''
 
-- name: map login variables
-  set_fact:
+# Standalone ESXi (no vCenter): find the gateway with the host's login and its built-in datacenter
+- name: Map ESXi login variables
+  ansible.builtin.set_fact:
     vcenter_address: "{{ esxi_address }}"
     vcenter_username: "{{ esxi_username }}"
     vcenter_password: "{{ esxi_password }}"
     vcenter_datacenter: "ha-datacenter"
-  delegate_to: localhost
-  when: 
+  when:
     - host_type == "vmw"
-    - vcenter_address|default('') ~ esxi_address|default('') == esxi_address
+    - vcenter_address | default('') == ''
 
 - name: Add PVE Host to Dynamic Inventory
-  add_host:
+  ansible.builtin.add_host:
     hostname: temp_host
     group: "temp_hosts"
     ansible_host: '{{ pve_address }}'
     ansible_user: '{{ pve_username }}'
-    ansible_password: '{{ pve_password }}'
+    ansible_password: '{{ pve_password | default(omit) }}'
     ansible_ssh_common_args: '-o UserKnownHostsFile=/dev/null -o StrictHostKeyChecking=no'
+  no_log: true
   when: host_type == "pve"
+
+# The vCenter being set up is this inventory host (vcenter_* above is where the lab is built)
+- name: Set the vCenter to configure ({{ inventory_hostname }})
+  ansible.builtin.set_fact:
+    vsphere_address: "{{ ip_address }}"
+    vsphere_clusters: []
+    vsphere_hosts: []
+
+- name: List the clusters
+  ansible.builtin.set_fact:
+    vsphere_clusters: "{{ vsphere_clusters + [item.1 | combine({'datacenter': item.0.name})] }}"
+  loop: "{{ datacenters | subelements('clusters', skip_missing=True) }}"
+  loop_control:
+    label: "{{ item.0.name }}/{{ item.1.name }}"
+
+# Hosts can be listed by inventory name (esx01) or FQDN; vCenter adds them by FQDN
+- name: List the hosts
+  ansible.builtin.set_fact:
+    vsphere_hosts: >-
+      {{ vsphere_hosts + [{'datacenter': item.0.datacenter, 'cluster': item.0.name,
+                           'name': item.1 if '.' in item.1 else item.1 ~ '.' ~ lab_domain_name}] }}
+  loop: "{{ vsphere_clusters | subelements('hosts', skip_missing=True) }}"
+  loop_control:
+    label: "{{ item.0.name }}: {{ item.1 }}"

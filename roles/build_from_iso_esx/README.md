@@ -30,6 +30,7 @@ Virtual Machine Configuration Variables:
 | disks         |                     | list of disks to create on the VM |
 | enable_ssh    | true                | Enable/Disable root ssh access |
 | create_local_vmfs | false           | Enable/Disable creation of default local datastore |
+| local_datastores |                  | more local VMFS datastores, each on its own disk (below) |
 
 
 vsphere host variables:
@@ -65,8 +66,20 @@ proxmox host variables:
 | iso_datastore | local       | Proxmox ISO storage name | 
 | iso_path      | /var/lib/vz/template/iso | Path to the ISO folder on the Proxmox host |
 
+## Local datastores
 
+`create_local_vmfs` puts `datastore1` on the boot disk (only big enough with a 256 GB+ boot disk:
+ESXi 8 keeps up to 128 GB of it). `local_datastores` adds datastores on disks of their own:
 
+```yaml
+esx01:
+  create_local_vmfs: 'False'
+  local_datastores:
+    - name: datastore1
+      disk: { size_gb: 200 }       # a disk spec as in disks; type thin and the next unit by default
+```
 
-
+Each `disk` is added to the VM after `disks`. The kickstart's first-boot script then makes a VMFS 6
+datastore on the blank disk of that size, so it's there before the host is added to vCenter. The
+same kickstart works on VMware and Proxmox, where the disks get different device names.
 

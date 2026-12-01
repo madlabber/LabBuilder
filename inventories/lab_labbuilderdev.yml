@@ -22,6 +22,7 @@ all:
     lab_lan1_gateway: "192.168.8.1"
     lab_lan1_dns_ip: "192.168.8.1"
     lab_domain_name:   "lab.test"
+    lab_runner_hostname: "ansible"   # the lab runner (roles/configure_runner); the gateway forwards SSH to it
     # lab_domain_controller: "dc01"
   children:
 

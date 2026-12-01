@@ -63,3 +63,14 @@
   when: 
     - vm_disk1_size_gb|default(0) > 0
     - vm_disk2_size_gb|default(0) > 0
+
+# local_datastores: each one brings its own disk, added to the VM after the disks above; the
+# kickstart's first-boot script (create_kickstart.yml) puts a VMFS datastore on it
+- name: Add a disk to the VM for each local datastore
+  set_fact:
+    disks: >-
+      {{ disks + [{'type': 'thin', 'controller_type': disk_controller, 'controller_number': 0,
+                   'unit_number': disks | length} | combine(item.disk)] }}
+  loop: "{{ local_datastores | default([]) }}"
+  loop_control:
+    label: "{{ item.name }}: {{ item.disk.size_gb }} GB"

@@ -1,16 +1,39 @@
-This role is a planning stub.
+# configure_vsphere
 
-Here's the workflow:
-- check if vcenter is reachable directly, is so run the tasks direct
-- if not, check if it is reachable using the ssh_jumphost via the gateway wan ip, if that works, run the tasks via the ssh proxyjump
-- if neither options works, end the play
+Sets up a lab's vCenter once everything is built: datacenters, clusters (with HA and DRS) and their
+ESXi hosts. main.yml runs it at the end, for each host in the `vcenter` group that has a
+`datacenters` list. Reruns leave what's already there alone.
 
-Once a connection method is established:
-- create any defined datastore
-- create any defined clusters
-- enable ha and drs if specified
-- add esx hosts to the corresponding clusters, accepting any thumbprint
+## Inventory
 
-This workflow should be functional on both VMW and PVE hosting environments with varying methods of determining the gateway wan IP.
+```yaml
+vcenter:
+  hosts:
+    vc01:
+      ip_address: 192.168.0.50
+      vm_fqdn: "vc01.{{lab_domain_name}}"
+      datacenters:
+      - name: "Datacenter"
+        clusters:
+        - name: "Cluster"
+          ha_enabled: true
+          drs_enabled: true
+          drs_mode: "fullyAutomated"   # fullyAutomated, partiallyAutomated or manual
+          hosts:
+            - esx01                    # inventory name or FQDN; added by FQDN (name.lab_domain_name)
+```
 
+HA and DRS are only set on clusters that list `ha_enabled` / `drs_enabled`. vCenter's login is
+`administrator@vsphere.local` (`vsphere_admin_user`) with `lab_password`, and the hosts' is root
+with `lab_password`, as the vCenter and ESXi builds set them.
 
+## How it reaches vCenter
+
+- If vCenter's port 443 answers from the machine running LabBuilder, the tasks run there.
+- If not (the lab network is isolated), they run on the lab runner: the Ansible VM named by
+  `lab_runner_hostname`, set up by `roles/configure_runner` just before this role. LabBuilder
+  reaches it at the gateway's WAN address, port 22 (`tasks/lab_runner.yml`, which finds that
+  address the same way on each platform with `tasks/{{host_type}}/gateway_wan.yml`).
+- If neither works, the host is skipped with a message.
+
+Works the same when the lab is built on vCenter, a standalone ESXi host or Proxmox.

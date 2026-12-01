@@ -1,0 +1,29 @@
+---
+# The runner's QEMU guest agent on Proxmox (the CentOS role installs it)
+- name: Find the runner on Proxmox
+  ansible.builtin.command: pvesh get /cluster/resources --type vm --output-format json
+  delegate_to: temp_host
+  register: runner_pve_vms
+  changed_when: false
+
+- name: Add LabBuilder's key to the runner's root account (QEMU guest agent)
+  ansible.builtin.command:
+    argv:
+      - qm
+      - guest
+      - exec
+      - "{{ (runner_pve_vms.stdout | from_json | selectattr('name', 'eq', (lab_prefix | default('') ~ inventory_hostname) | replace('_', '-')) | first).vmid }}"
+      - "--"
+      - /usr/bin/sh
+      - -c
+      - >-
+        mkdir -p /root/.ssh && chmod 700 /root/.ssh &&
+        (grep -qF '{{ runner_pub }}' /root/.ssh/authorized_keys 2>/dev/null || echo '{{ runner_pub }}' >> /root/.ssh/authorized_keys) &&
+        chmod 600 /root/.ssh/authorized_keys
+    expand_argument_vars: false
+  delegate_to: temp_host
+  register: runner_key
+  # qm prints the command's exit code as JSON; retried while the runner boots and its agent starts
+  until: runner_key.rc == 0 and (runner_key.stdout | from_json).exitcode | default(1) == 0
+  retries: 30
+  delay: 20

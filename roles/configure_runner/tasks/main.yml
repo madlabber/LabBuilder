@@ -1,0 +1,63 @@
+---
+# Sets up the lab runner: the inventory host named by lab_runner_hostname. Reruns check it and
+# change only what's missing.
+- name: Set up the lab runner
+  block:
+    - name: Parse vars
+      ansible.builtin.include_tasks: parse_vars.yml
+
+    - name: Make LabBuilder's SSH key for the runner ({{ runner_ssh_key }})
+      ansible.builtin.command: ssh-keygen -q -t ed25519 -N "" -C labbuilder-stage2 -f {{ runner_ssh_key | expanduser }}
+      args:
+        creates: "{{ runner_ssh_key | expanduser }}"
+      delegate_to: localhost
+
+    # The runner only takes root over SSH with a key, so the key goes in through the platform
+    - name: Let LabBuilder in with the key
+      ansible.builtin.include_tasks: "{{ host_type }}/add_key.yml"
+      vars:
+        runner_pub: "{{ lookup('file', (runner_ssh_key | expanduser) ~ '.pub') }}"
+
+    - name: Find the lab gateway's WAN address
+      ansible.builtin.include_tasks: "{{ playbook_dir }}/tasks/{{ host_type }}/gateway_wan.yml"
+      vars:
+        gateway_vm_name: "{{ lab_prefix | default('') }}gateway"
+        gateway_lan_prefix: "{{ (lab_lan1_gateway.split('.'))[:3] | join('.') }}."
+
+    # From here on this host is reached through the gateway (other roles use tasks/lab_runner.yml)
+    - name: Reach the runner through the gateway ({{ gateway_wan_ip }}:{{ lab_runner_port | default(22) }})
+      ansible.builtin.set_fact:
+        ansible_host: "{{ gateway_wan_ip }}"
+        ansible_port: "{{ lab_runner_port | default(22) }}"
+        ansible_user: root
+        ansible_ssh_private_key_file: "{{ runner_ssh_key | expanduser }}"
+        ansible_ssh_common_args: '-o UserKnownHostsFile=/dev/null -o StrictHostKeyChecking=no'
+        ansible_python_interpreter: "{{ runner_venv }}/bin/python"
+
+    # raw: the venv's Python isn't there yet
+    - name: Wait for SSH to the runner
+      ansible.builtin.raw: "true"
+      register: runner_ping
+      until: runner_ping is succeeded
+      retries: 30
+      delay: 20
+      changed_when: false
+
+    # Retried: the runner resolves names through the lab's DC, which now and then fails an outside
+    # lookup (PyPI, Galaxy) soon after it's built
+    - name: Install the packages and set up the venv ({{ runner_venv }})
+      ansible.builtin.raw: >-
+        dnf -y -q install {{ runner_dnf_packages | map('quote') | join(' ') }} &&
+        ([ -x {{ runner_venv }}/bin/python ] || {{ runner_python }} -m venv {{ runner_venv }}) &&
+        {{ runner_venv }}/bin/pip -q install --upgrade pip &&
+        {{ runner_venv }}/bin/pip -q install {{ runner_pip_packages | map('quote') | join(' ') }} &&
+        {{ runner_venv }}/bin/ansible-galaxy collection install --upgrade {{ runner_collections | map('quote') | join(' ') }}
+      register: runner_setup
+      until: runner_setup is succeeded
+      retries: 5
+      delay: 30
+      changed_when: false
+
+    - name: Check the venv's Python
+      ansible.builtin.command: "{{ runner_venv }}/bin/python -c 'import pyVmomi, requests'"
+      changed_when: false

@@ -13,6 +13,7 @@ all:
     lab_lan1_dns_ip: "192.168.0.11"
     lab_lan2_portgroup: "{{ lab_prefix }}net2"
     lab_domain_name: "lab.test"
+    lab_runner_hostname: "ansible"   # the lab runner (roles/configure_runner); the gateway forwards SSH to it
     lab_dc01_hostname: "dc01"
     lab_dc01_ip: "192.168.0.11"
   children:
@@ -59,6 +60,7 @@ all:
 
           ## SSH can be forwarded to a designated jumphost
           ## i.e. an ansible controller proxyjump host 
+          ## (defaults to the lab runner, lab_runner_hostname)
           ssh_jumphost:    192.168.0.14
 
           ## This section defines the ethernet port and networks they are connected to

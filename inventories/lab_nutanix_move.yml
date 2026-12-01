@@ -17,6 +17,7 @@ all:
     lab_lan1_dns_ip: "192.168.0.21"
     lab_domain_name:   "lab.test"
     lab_domain_controller: "dc01"
+    lab_runner_hostname: "ansible"   # the lab runner (roles/configure_runner): the gateway forwards SSH to it
   children:
     pfsense:
       hosts:
@@ -50,11 +51,6 @@ all:
               internal_port: "22"
               protocol: "tcp"
               target_ip: 192.168.0.61
-            - name: "SSH to the Ansible VM (LabBuilder runs stage 2 through this)"
-              external_port: "2223"
-              internal_port: "22"
-              protocol: "tcp"
-              target_ip: 192.168.0.22
 
     dc:
       hosts:
@@ -90,6 +86,11 @@ all:
           ip_address: 192.168.0.40
           vm_fqdn: "vc01.{{lab_domain_name}}"
           ovf_file: "files/VMware-vCenter-Server-Appliance-8.0.3.00000-24022515_OVF10.ova"
+          datacenters:                 # set up by Configure vSphere, through the lab runner
+            - name: "Datacenter"
+              clusters:
+                - name: "Cluster"
+                  hosts: [esx01]
 
     esx:
       hosts:
@@ -99,10 +100,11 @@ all:
           install_iso: "VMware-VMvisor-Installer-8.0U3-24022510.x86_64.iso"
           vm_num_cpus: 4
           vm_memory_mb: 20480          # Move (8 GB) plus the users' Windows and Linux VMs
-          create_local_vmfs: 'False'   # ESXi 8 keeps its boot disk; datastore1 goes on the data disk
+          create_local_vmfs: 'False'   # ESXi 8 keeps its boot disk; datastore1 goes on its own disk
           disks:
             - { size_gb: 64,  controller_type: paravirtual, controller_number: 0, unit_number: 0, type: thin }   # ESXi
-            - { size_gb: 200, controller_type: paravirtual, controller_number: 0, unit_number: 1, type: thin }   # datastore1
+          local_datastores:
+            - { name: datastore1, disk: { size_gb: 200 } }
           enable_ssh: 'True'
 
     # Ansible VM inside the lab: the stage 2 runner
@@ -117,15 +119,15 @@ all:
           vm_num_cpus: 2
           vm_disk_gb: 80               # LabBuilder, the Move OVA and the ISOs
 
-    # Stage 2: LabBuilder runs again on the Ansible VM, inside the lab, against vc01 (roles/stage2):
-    # datacenter, cluster, esx01 and its datastore1, the ISOs, and Move from its OVA on esx01
+    # Stage 2: LabBuilder runs again on the Ansible VM, inside the lab, against vc01 (roles/stage2),
+    # after Configure vSphere has set up vc01: Move from its OVA on esx01
     stage2:
       hosts:
         ansible:
       vars:
         stage2_vcenter: vc01
         stage2_esx_hosts: [esx01]
-        stage2_isos:                   # for the user to build a Windows and a Linux VM to migrate
+        stage2_isos:                   # for the user to build a Windows and a Linux VM to migrate (copied to the runner)
           - 17763.737.190906-2324.rs5_release_svc_refresh_SERVER_EVAL_x64FRE_en-us_1.iso   # Windows Server 2019 eval
           - debian-12.11.0-amd64-netinst.iso                                               # Debian 12
         # Nutanix Move from its OVA, on esx01 (DHCP address). The Move guide documents the OVA for

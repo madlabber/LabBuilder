@@ -1,6 +1,26 @@
 ---
-# Standalone ESXi (no vCenter): use the host's login and its built-in datacenter,
-# the same mapping the Windows and CentOS roles use
+# Stage 2 runs on the lab runner (lab_runner_hostname), which "Configure the lab runner" set up just
+# before: LabBuilder's key for root (runner_ssh_key) and the venv (runner_venv). LabBuilder reaches it
+# at the gateway's WAN address on lab_runner_port (default 22).
+- name: Check that {{ inventory_hostname }} is the lab runner
+  ansible.builtin.assert:
+    that: inventory_hostname == lab_runner_hostname | default('')
+    fail_msg: >-
+      Stage 2 runs on the lab runner, which roles/configure_runner sets up first. Set
+      lab_runner_hostname: "{{ inventory_hostname }}" in the lab's vars.
+    quiet: true
+
+- name: Set host_type to vmw
+  ansible.builtin.set_fact:
+    host_type: "vmw"
+  when: pve_address | default('') == ''
+
+- name: Set host_type to pve
+  ansible.builtin.set_fact:
+    host_type: "pve"
+  when: pve_address | default('') != ''
+
+# Standalone ESXi (no vCenter): use the host's login and its built-in datacenter
 - name: Map ESXi login variables
   ansible.builtin.set_fact:
     vcenter_address: "{{ esxi_address }}"
@@ -8,124 +28,36 @@
     vcenter_password: "{{ esxi_password }}"
     vcenter_datacenter: "ha-datacenter"
   when:
-    - pve_address|default('') == ''
-    - vcenter_address|default('') == ''
+    - host_type == "vmw"
+    - vcenter_address | default('') == ''
+
+- name: Add PVE Host to Dynamic Inventory
+  ansible.builtin.add_host:
+    hostname: temp_host
+    group: "temp_hosts"
+    ansible_host: '{{ pve_address }}'
+    ansible_user: '{{ pve_username }}'
+    ansible_ssh_common_args: '-o UserKnownHostsFile=/dev/null -o StrictHostKeyChecking=no'
+  when: host_type == "pve"
 
 - name: Find the lab gateway's WAN address
-  community.vmware.vmware_guest_info:
-    hostname: '{{ vcenter_address }}'
-    username: '{{ vcenter_username }}'
-    password: '{{ vcenter_password }}'
-    validate_certs: no
-    datacenter: "{{ vcenter_datacenter }}"
-    name: '{{ stage2_gateway_vm }}'
-  delegate_to: localhost
-  register: stage2_gateway
-  until: >-
-    stage2_gateway.instance is defined and
-    (stage2_gateway.instance | dict2items | selectattr('key', 'match', '^hw_eth')
-     | map(attribute='value.ipaddresses') | select | flatten
-     | select('match', '^[0-9.]+$') | reject('match', '^' ~ (stage2_lan_prefix | regex_escape)) | list | length) > 0
-  retries: 30
-  delay: 20
+  ansible.builtin.include_tasks: "{{ playbook_dir }}/tasks/{{ host_type }}/gateway_wan.yml"
   vars:
-    stage2_lan_prefix: "{{ (stage2_lan_gateway.split('.'))[:3] | join('.') }}."
-  when: pve_address | default('') == ''
-
-# Proxmox: the gateway's QEMU guest agent reports its addresses (tasks/pve_guest_wan.yml)
-- name: Find the lab gateway's WAN address (Proxmox)
-  when: pve_address | default('') != ''
-  block:
-    - name: Add PVE Host to Dynamic Inventory
-      ansible.builtin.add_host:
-        hostname: temp_host
-        group: "temp_hosts"
-        ansible_host: '{{ pve_address }}'
-        ansible_user: '{{ pve_username }}'
-        ansible_ssh_common_args: '-o UserKnownHostsFile=/dev/null -o StrictHostKeyChecking=no'
-
-    - name: Read the gateway's addresses from Proxmox
-      ansible.builtin.include_tasks: "{{ playbook_dir }}/tasks/pve_guest_wan.yml"
-      vars:
-        pve_guest_name: "{{ stage2_gateway_vm | replace('_', '-') }}"
-        pve_lan_prefix: "{{ (stage2_lan_gateway.split('.'))[:3] | join('.') }}."
+    gateway_vm_name: "{{ stage2_gateway_vm }}"
+    gateway_lan_prefix: "{{ (stage2_lan_gateway.split('.'))[:3] | join('.') }}."
 
 - name: Set how to reach the runner
   ansible.builtin.set_fact:
-    stage2_wan: >-
-      {{ pve_guest_wan_ip if pve_address | default('') != '' else
-         stage2_gateway.instance | dict2items | selectattr('key', 'match', '^hw_eth')
-         | map(attribute='value.ipaddresses') | select | flatten
-         | select('match', '^[0-9.]+$') | reject('match', '^' ~ (stage2_lan_prefix | regex_escape)) | first }}
-    stage2_key: "{{ stage2_ssh_key | expanduser }}"
-  vars:
-    stage2_lan_prefix: "{{ (stage2_lan_gateway.split('.'))[:3] | join('.') }}."
+    stage2_wan: "{{ gateway_wan_ip }}"
+    stage2_key: "{{ runner_ssh_key | default('~/.ssh/labbuilder_stage2') | expanduser }}"
+    stage2_port: "{{ lab_runner_port | default(22) }}"
+    stage2_venv: "{{ runner_venv | default('/root/venv-labbuilder') }}"
 
 - name: Set the SSH command
   ansible.builtin.set_fact:
-    stage2_ssh: "ssh -i {{ stage2_key }} -p {{ stage2_ssh_port }} -o BatchMode=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR"
+    stage2_ssh: "ssh -i {{ stage2_key }} -p {{ stage2_port }} -o BatchMode=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR"
 
-- name: Make the stage 2 SSH key ({{ stage2_key }})
-  ansible.builtin.command: ssh-keygen -q -t ed25519 -N "" -C labbuilder-stage2 -f {{ stage2_key }}
-  args:
-    creates: "{{ stage2_key }}"
-  delegate_to: localhost
-
-# The runner only takes root over SSH with a key, so the key goes in through the outer vCenter
-- name: Let LabBuilder in with the key (guest operations in the outer vCenter)
-  community.vmware.vmware_vm_shell:
-    hostname: '{{ vcenter_address }}'
-    username: '{{ vcenter_username }}'
-    password: '{{ vcenter_password }}'
-    validate_certs: no
-    vm_username: root
-    vm_password: '{{ lab_password }}'
-    vm_id: '{{ stage2_vm_name }}'
-    vm_shell: /usr/bin/sh
-    vm_shell_args: >-
-      -c "mkdir -p /root/.ssh && chmod 700 /root/.ssh &&
-      (grep -qF '{{ stage2_pub }}' /root/.ssh/authorized_keys 2>/dev/null || echo '{{ stage2_pub }}' >> /root/.ssh/authorized_keys) &&
-      chmod 600 /root/.ssh/authorized_keys"
-    wait_for_process: true
-  delegate_to: localhost
-  vars:
-    stage2_pub: "{{ lookup('file', stage2_key ~ '.pub') }}"
-  when: pve_address | default('') == ''
-
-# Proxmox: the same through the runner's QEMU guest agent (the CentOS role installs it)
-- name: Let LabBuilder in with the key (QEMU guest agent on Proxmox)
-  when: pve_address | default('') != ''
-  block:
-    - name: Find the runner on Proxmox
-      ansible.builtin.command: pvesh get /cluster/resources --type vm --output-format json
-      delegate_to: temp_host
-      register: stage2_pve_vms
-      changed_when: false
-
-    - name: Add the key to the runner's root account
-      ansible.builtin.command:
-        argv:
-          - qm
-          - guest
-          - exec
-          - "{{ (stage2_pve_vms.stdout | from_json | selectattr('name', 'eq', stage2_vm_name | replace('_', '-')) | first).vmid }}"
-          - "--"
-          - /usr/bin/sh
-          - -c
-          - >-
-            mkdir -p /root/.ssh && chmod 700 /root/.ssh &&
-            (grep -qF '{{ stage2_pub }}' /root/.ssh/authorized_keys 2>/dev/null || echo '{{ stage2_pub }}' >> /root/.ssh/authorized_keys) &&
-            chmod 600 /root/.ssh/authorized_keys
-      delegate_to: temp_host
-      register: stage2_pve_key
-      # qm prints the command's exit code as JSON; retried while the runner boots and its agent starts
-      until: stage2_pve_key.rc == 0 and (stage2_pve_key.stdout | from_json).exitcode | default(1) == 0
-      retries: 30
-      delay: 20
-      vars:
-        stage2_pub: "{{ lookup('file', stage2_key ~ '.pub') }}"
-
-- name: Wait for SSH to the runner ({{ stage2_wan }}:{{ stage2_ssh_port }})
+- name: Wait for SSH to the runner ({{ stage2_wan }}:{{ stage2_port }})
   ansible.builtin.command: "{{ stage2_ssh }} root@{{ stage2_wan }} true"
   delegate_to: localhost
   register: stage2_ping
@@ -134,26 +66,22 @@
   delay: 20
   changed_when: false
 
-# AlmaLinux 9's own Python is 3.9, too old for current pyVmomi, so stage 2 gets its own venv
-# (like LabBuilder's): Python 3.12 from AppStream with ansible-core, pyVmomi and the collections
-# Retried: the runner resolves names through the lab's DC, which now and then fails an outside
-# lookup (Galaxy, PyPI) soon after it's built.
-- name: Set up the runner's Ansible venv ({{ stage2_venv }})
+# The runner's venv has what every lab needs (roles/configure_runner); a lab's stage 2 can add more.
+# Retried: the runner resolves names through the lab's DC, which now and then fails an outside lookup.
+- name: Add stage 2's extra packages and collections to the runner's venv
   ansible.builtin.command:
-    argv: ["ssh", "-i", "{{ stage2_key }}", "-p", "{{ stage2_ssh_port | string }}", "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=no",
+    argv: ["ssh", "-i", "{{ stage2_key }}", "-p", "{{ stage2_port | string }}", "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=no",
            "-o", "UserKnownHostsFile=/dev/null", "-o", "LogLevel=ERROR", "root@{{ stage2_wan }}",
-           "dnf -y -q install rsync python3.12 python3.12-pip &&
-            ([ -x {{ stage2_venv }}/bin/python ] || python3.12 -m venv {{ stage2_venv }}) &&
-            {{ stage2_venv }}/bin/pip -q install --upgrade pip &&
-            {{ stage2_venv }}/bin/pip -q install 'ansible-core{{ stage2_ansible_core }}' pyvmomi requests {{ stage2_pip_extra | join(' ') }} &&
-            {{ stage2_venv }}/bin/ansible-galaxy collection install -U vmware.vmware {{ stage2_collections_extra | join(' ') }} &&
-            {{ stage2_venv }}/bin/ansible-galaxy collection install --force 'community.vmware:{{ stage2_community_vmware }}'"]
+           "{{ ((([stage2_venv ~ '/bin/pip -q install ' ~ (stage2_pip_extra | map('quote') | join(' '))] if stage2_pip_extra else [])
+               + ([stage2_venv ~ '/bin/ansible-galaxy collection install -U ' ~ (stage2_collections_extra | map('quote') | join(' '))] if stage2_collections_extra else []))
+               | join(' && ')) }}"]
   delegate_to: localhost
   changed_when: false
-  register: stage2_venv_setup
-  until: stage2_venv_setup is succeeded
+  register: stage2_extras
+  until: stage2_extras is succeeded
   retries: 5
   delay: 30
+  when: stage2_pip_extra | length + stage2_collections_extra | length > 0
 
 - name: Copy LabBuilder to the runner (no files/, vars/, inventories/ or .git)
   ansible.builtin.command:
@@ -176,7 +104,7 @@
 # which vCenter's import API refuses; files/fix_ovf.py unpacks those OVAs and reorders them
 - name: Fix OVFs that vCenter's import refuses (fix_ovf)
   ansible.builtin.command:
-    argv: ["ssh", "-i", "{{ stage2_key }}", "-p", "{{ stage2_ssh_port | string }}", "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=no",
+    argv: ["ssh", "-i", "{{ stage2_key }}", "-p", "{{ stage2_port | string }}", "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=no",
            "-o", "UserKnownHostsFile=/dev/null", "-o", "LogLevel=ERROR", "root@{{ stage2_wan }}",
            "{{ stage2_venv }}/bin/python {{ stage2_dir }}/roles/stage2/files/fix_ovf.py {{ stage2_dir }}/files/{{ item.ova }} {{ stage2_dir }}/files/{{ item.name }}-ovf {{ item.name }}"]
   loop: "{{ stage2_ovas | selectattr('fix_ovf', 'defined') | selectattr('fix_ovf') | list }}"
@@ -215,14 +143,14 @@
 # setsid -f detaches it fully, so this SSH session returns at once
 - name: Start stage 2 on the runner
   ansible.builtin.command:
-    argv: ["ssh", "-i", "{{ stage2_key }}", "-p", "{{ stage2_ssh_port | string }}", "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=no",
+    argv: ["ssh", "-i", "{{ stage2_key }}", "-p", "{{ stage2_port | string }}", "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=no",
            "-o", "UserKnownHostsFile=/dev/null", "-o", "LogLevel=ERROR", "root@{{ stage2_wan }}",
            "cd {{ stage2_dir }} && setsid -f bash -c '{{ stage2_venv }}/bin/ansible-playbook main.yml -i inventories/stage2.yml -e mainvars=vars/stage2.yml -e credentials=vars/stage2-credentials.yml; echo EXIT=$?' > stage2.log 2>&1 < /dev/null"]
   delegate_to: localhost
 
 - name: Wait for stage 2 to finish (log on the runner, {{ stage2_dir }}/stage2.log)
   ansible.builtin.command:
-    argv: ["ssh", "-i", "{{ stage2_key }}", "-p", "{{ stage2_ssh_port | string }}", "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=no",
+    argv: ["ssh", "-i", "{{ stage2_key }}", "-p", "{{ stage2_port | string }}", "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=no",
            "-o", "UserKnownHostsFile=/dev/null", "-o", "LogLevel=ERROR", "root@{{ stage2_wan }}",
            "grep -o 'EXIT=[0-9]*' {{ stage2_dir }}/stage2.log"]
   delegate_to: localhost
@@ -234,7 +162,7 @@
 
 - name: Read the stage 2 result
   ansible.builtin.command:
-    argv: ["ssh", "-i", "{{ stage2_key }}", "-p", "{{ stage2_ssh_port | string }}", "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=no",
+    argv: ["ssh", "-i", "{{ stage2_key }}", "-p", "{{ stage2_port | string }}", "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=no",
            "-o", "UserKnownHostsFile=/dev/null", "-o", "LogLevel=ERROR", "root@{{ stage2_wan }}",
            "sed -n '/PLAY RECAP/,$p' {{ stage2_dir }}/stage2.log; grep -E '^fatal|^failed:|ERROR' {{ stage2_dir }}/stage2.log | tail -5"]
   delegate_to: localhost
