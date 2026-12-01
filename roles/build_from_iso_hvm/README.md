@@ -33,7 +33,7 @@ repositories) already runs unattended on first boot.
    boots disk-then-CD and powers it on.
 
 LabBuilder can't reach the lab LAN, so this role doesn't wait for the install. Stage 2
-(`roles/hpevme_setup`) waits for the hosts over SSH from inside the lab.
+(`roles/configure_hpevme`) waits for the hosts over SSH from inside the lab.
 
 ## Notes
 

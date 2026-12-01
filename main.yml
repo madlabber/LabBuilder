@@ -362,7 +362,7 @@
         vm_password: '{{lab_password}}'
 
 # HPE VM Essentials hosts (HVM OS 26.04), installed unattended from HPE's ISO. Stage 2 sets up
-# the rest from inside the lab (roles/hpevme_setup).
+# the rest from inside the lab (roles/configure_hpevme).
 - name: Build HPE VM Essentials hosts
   hosts: hvm
   gather_facts: false
@@ -759,8 +759,8 @@
 
 # HPE VM Essentials setup, run by stage 2 inside the lab, where the HVM hosts and the ONTAP sim
 # are reachable: ONTAP storage, the Manager VM, its first-time setup and the HVM cluster.
-# The stage 2 blueprint puts the hosts in group hpevme with these settings (roles/hpevme_setup).
-- name: Set up HPE VM Essentials
+# The stage 2 blueprint puts the hosts in group hpevme with these settings (roles/configure_hpevme).
+- name: Configure HPE VM Essentials
   hosts: hpevme
   gather_facts: false
   vars_files:
@@ -769,7 +769,7 @@
     - "{{ credentials }}"
   tasks:
     - include_role:
-        name: hpevme_setup
+        name: configure_hpevme
       when: state | default('present') != 'absent'
 
 # Configure the lab's components once everything is built. First the lab runner (lab_runner_hostname):

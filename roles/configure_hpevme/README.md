@@ -1,9 +1,9 @@
-# hpevme_setup
+# configure_hpevme
 
 Sets up HPE VM Essentials from inside a lab. It runs in the stage 2 LabBuilder run on the lab's
 Ansible VM (`roles/stage2`), because the HVM hosts and the ONTAP sim are only reachable on the lab
 LAN. The stage 2 blueprint puts the HVM hosts in group `hpevme`, reached over SSH as the install
-user (paramiko, password), and the "Set up HPE VM Essentials" play in `main.yml` runs this role.
+user (paramiko, password), and the "Configure HPE VM Essentials" play in `main.yml` runs this role.
 
 | Step | File | Turned off by |
 |---|---|---|

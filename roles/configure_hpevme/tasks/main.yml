@@ -75,7 +75,7 @@
   ansible.builtin.copy:
     dest: /etc/apt/preferences.d/90-hpevme-ceph
     content: |
-      # LabBuilder (hpevme_setup): keep Ceph at the version HVM OS ships
+      # LabBuilder (configure_hpevme): keep Ceph at the version HVM OS ships
       Package: ceph* libceph* librados* librbd* libradosstriper* python3-ceph* python3-rados* python3-rbd* radosgw* rbd-* libsqlite3-mod-ceph
       Pin: version {{ hpevme_ceph_version.stdout }}
       Pin-Priority: 1001
