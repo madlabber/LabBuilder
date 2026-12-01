@@ -1,0 +1,27 @@
+- name: get vmid by name if vm is present in proxmox inventory
+  community.proxmox.proxmox_kvm:
+    api_user: '{{ pve_username }}@pam'
+    api_password: '{{ pve_password }}'
+    api_host: '{{ pve_address }}'
+    validate_certs: false
+    node: "{{ pve_node }}"
+    name: '{{ vm_name|replace("_", "-") }}'
+    state: current
+  delegate_to: localhost
+  register: vm_info
+  ignore_errors: true
+
+- name: print a message if vm is present and not forced
+  debug:
+    msg: "VM {{vm_name}} is already present. Use state=force to rebuild."
+  when: 
+    - vm_info is succeeded
+    - vm_info.vmid is defined
+    - state|default('present') != 'force'
+
+- name: end play if vm is present and not forced
+  meta: end_play
+  when: 
+    - vm_info is succeeded
+    - vm_info.vmid is defined
+    - state|default('present') != 'force'
