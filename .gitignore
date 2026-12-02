@@ -82,3 +82,4 @@ diagrams/notes.txt
 files/*-arizona.cfg
 diagrams/admin_vms.drawio
 diagrams/admin_vms.png
+vars/main.yml

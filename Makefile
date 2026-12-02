@@ -7,12 +7,12 @@ SHELL := /bin/bash
 .PHONY: configure install lab prep graph build post diagram
 
 configure:
-    @mkdir -p vars; \
-    NAME="$${config:-main}"; \
-    if [ ! -f vars/$$NAME.yml ]; then \
-        cp vars/main-example.yml vars/$$NAME.yml; \
-    fi; \
-    nano vars/$$NAME.yml
+	@mkdir -p vars; \
+	NAME="$${config:-main}"; \
+	if [ ! -f vars/$$NAME.yml ]; then \
+		cp vars/main-example.yml vars/$$NAME.yml; \
+	fi; \
+	nano vars/$$NAME.yml
 
 install:
 	@ansible-playbook install-requirements.yml -K
