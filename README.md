@@ -170,19 +170,17 @@ Most components can now build on PVE hosts, with the following general exception
 ## Proxmox Compatibility Status
 | Component   | VMware | Proxmox | Notes 
 |-------------|--------|---------|-------
-| centos      | YES    | YES     | 
+| centos      | YES    | YES     | Includes RHEL,Rocky,Alma,Stream
 | windows     | YES    | YES     | 
+| Ubuntu      | YES    | YES     | 
 | pfsense     | YES    | YES     | 
 | ESX         | YES    | YES     | 
 | Proxmox     | YES    | YES     | 
-| Ubuntu      | YES    | YES     | 
 | XCP-NG      | YES*   | NO      | *experimental: only 8.2.1 on vmware*
-| Nested ESXi | YES    | NO*     | PVE: use ESX (iso) instead
 | AIQUM       | YES    | YES     | Use install_file: (aiqum installer .zip)
 | OTS Eval    | YES    | YES     | 
 | SGWS        | YES    | NO*     | PVE: Install StorageGrid on Linux
-| VCENTER     | YES    | YES*    | PVE: requires manual ip/stage2 configuration
+| VCENTER     | YES    | YES     | 
 | VSIM        | YES    | YES*    | PVE: HA pairs are rendered as non-ha nodes
 | OVF         | YES    | No      | Generic OVF deployment is not working on PVE
-
-
+| Nested ESXi | YES    | NO*     | Deprecated: use ESX (iso) instead
