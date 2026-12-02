@@ -1,5 +1,5 @@
 ---
-# Collections:
+# Required Ansible Collections:
 collections:
 - netapp.ontap
 - community.general

@@ -1,0 +1,13 @@
+# Required python modules
+# install using pip install -r requirements.txt
+
+pycdlib
+paramiko
+pywinrm
+pyvmomi
+netapp-lib
+jmespath
+proxmoxer
+passlib
+bcrypt<4.0.1
+netaddr

@@ -4,20 +4,25 @@
   gather_facts: true
   tasks:
     
-  - name: install python modules
-    ansible.builtin.pip:
-      name: "{{item}}"
-    with_items:
-      - pycdlib
-      - pywinrm
-      - "pyvmomi<=8.0.3.0.1"
-      - netapp-lib
-      - jmespath
-      - proxmoxer
-      - passlib
-      - "bcrypt<4.0.1"
-      - netaddr
-      - paramiko
+  # - name: install python modules
+  #   ansible.builtin.pip:
+  #     name: "{{item}}"
+  #   with_items:
+  #     - pycdlib
+  #     - pywinrm
+  #     - "pyvmomi<=8.0.3.0.1"
+  #     - netapp-lib
+  #     - jmespath
+  #     - proxmoxer
+  #     - passlib
+  #     - "bcrypt<4.0.1"
+  #     - netaddr
+  #     - paramiko
+
+  - name: Install local Python dependencies on control node  
+    ansible.builtin.pip:    
+      requirements: "{{ playbook_dir }}/requirements.txt"  
+    delegate_to: localhost
 
   - name: install community.general
     ansible.builtin.command: ansible-galaxy collection install community.general
