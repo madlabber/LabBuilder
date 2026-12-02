@@ -10,6 +10,16 @@
       lab_runner_hostname: "{{ inventory_hostname }}" in the lab's vars.
     quiet: true
 
+- name: Check the stage 2 blueprint and vars settings
+  ansible.builtin.assert:
+    that:
+      - (stage2_inventory_file != '') != (stage2_inventory | length > 0)
+      - not (stage2_main_vars_file != '' and stage2_main_vars | length > 0)
+    fail_msg: >-
+      Stage 2 needs its blueprint: set stage2_inventory_file or stage2_inventory (not both), and
+      at most one of stage2_main_vars_file and stage2_main_vars.
+    quiet: true
+
 - name: Set host_type to vmw
   ansible.builtin.set_fact:
     host_type: "vmw"
@@ -91,30 +101,41 @@
   delegate_to: localhost
   changed_when: false
 
-- name: Copy the binaries stage 2 needs (rsync skips what's already there)
+- name: Copy the files stage 2 needs (rsync skips what's already there)
   ansible.builtin.command:
-    argv: "{{ ['rsync', '-a', '--partial', '-e', stage2_ssh] + stage2_binaries + ['root@' ~ stage2_wan ~ ':' ~ stage2_dir ~ '/files/'] }}"
-  vars:
-    stage2_binaries: "{{ (stage2_isos + stage2_files + (stage2_ovas | map(attribute='ova') | list)) | unique | map('regex_replace', '^', playbook_dir ~ '/files/') | list }}"
+    argv: "{{ ['rsync', '-a', '--partial', '-e', stage2_ssh] + stage2_files + ['root@' ~ stage2_wan ~ ':' ~ stage2_dir ~ '/files/'] }}"
   delegate_to: localhost
   changed_when: false
-  when: stage2_isos | length + stage2_files | length + stage2_ovas | length > 0
+  when: stage2_files | length > 0
 
-# Some appliance OVFs (Nutanix Move 6.3) put a VirtualSystem's Info/Name after its sections,
-# which vCenter's import API refuses; files/fix_ovf.py unpacks those OVAs and reorders them
-- name: Fix OVFs that vCenter's import refuses (fix_ovf)
+# For files the outer runner doesn't have; the runner reaches the internet through the lab gateway
+- name: Download stage2_files_urls on the runner (skipped when already there)
   ansible.builtin.command:
     argv: ["ssh", "-i", "{{ stage2_key }}", "-p", "{{ stage2_port | string }}", "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=no",
            "-o", "UserKnownHostsFile=/dev/null", "-o", "LogLevel=ERROR", "root@{{ stage2_wan }}",
-           "{{ stage2_venv }}/bin/python {{ stage2_dir }}/roles/stage2/files/fix_ovf.py {{ stage2_dir }}/files/{{ item.ova }} {{ stage2_dir }}/files/{{ item.name }}-ovf {{ item.name }}"]
-  loop: "{{ stage2_ovas | selectattr('fix_ovf', 'defined') | selectattr('fix_ovf') | list }}"
-  loop_control:
-    label: "{{ item.ova }}"
+           "cd {{ stage2_dir }}/files && if [ -s {{ name | quote }} ]; then echo present; else curl -fsSL --retry 3 -o {{ (name ~ '.part') | quote }} {{ item | quote }} && mv {{ (name ~ '.part') | quote }} {{ name | quote }} && echo downloaded; fi"]
+  vars:
+    name: "{{ item | urlsplit('path') | basename }}"
+  loop: "{{ stage2_files_urls }}"
+  delegate_to: localhost
+  register: stage2_downloads
+  changed_when: "'downloaded' in stage2_downloads.stdout"
+
+# Some appliance OVFs (Nutanix Move 6.3) put a VirtualSystem's Info/Name after its sections,
+# which vCenter's import API refuses; files/fix_ovf.py unpacks those OVAs and reorders them
+- name: Fix OVFs that vCenter's import refuses (stage2_patch_ovas)
+  ansible.builtin.command:
+    argv: ["ssh", "-i", "{{ stage2_key }}", "-p", "{{ stage2_port | string }}", "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=no",
+           "-o", "UserKnownHostsFile=/dev/null", "-o", "LogLevel=ERROR", "root@{{ stage2_wan }}",
+           "{{ stage2_venv }}/bin/python {{ stage2_dir }}/roles/stage2/files/fix_ovf.py {{ stage2_dir }}/files/{{ item }} {{ stage2_dir }}/files/{{ name }}-ovf {{ name }}"]
+  vars:
+    name: "{{ item | basename | regex_replace('(?i)\\.ova$', '') }}"
+  loop: "{{ stage2_patch_ovas }}"
   delegate_to: localhost
   register: stage2_fixed
   changed_when: "'fixed' in stage2_fixed.stdout"
 
-- name: Make the folders for the generated stage 2 files
+- name: Make the folders for the stage 2 files
   ansible.builtin.file:
     path: "{{ playbook_dir }}/files/{{ lab_name }}_stage2/{{ item }}"
     state: directory
@@ -122,15 +143,34 @@
   loop: [inventories, vars]
   delegate_to: localhost
 
-- name: Generate the stage 2 blueprint and vars file
+# The outer lab fills in every {{ }}: files through the template module, inline settings as
+# they're read; to_nice_yaml writes the result as plain YAML for the inner run
+- name: Write the stage 2 blueprint and vars files from their files
   ansible.builtin.template:
     src: "{{ item.src }}"
     dest: "{{ playbook_dir }}/files/{{ lab_name }}_stage2/{{ item.dest }}"
     mode: "0600"
   loop:
-    - { src: blueprint.yml.j2, dest: inventories/stage2.yml }
-    - { src: vars.yml.j2, dest: vars/stage2.yml }
-    - { src: credentials.yml.j2, dest: vars/stage2-credentials.yml }
+    - { src: "{{ stage2_inventory_file }}", dest: inventories/stage2.yml }
+    - { src: "{{ stage2_main_vars_file }}", dest: vars/stage2.yml }
+  loop_control:
+    label: "{{ item.dest }}"
+  when: item.src != ''
+  delegate_to: localhost
+  no_log: true
+
+- name: Write the inline stage 2 settings
+  ansible.builtin.copy:
+    content: "{{ item.data | to_nice_yaml(indent=2, width=4096) }}"
+    dest: "{{ playbook_dir }}/files/{{ lab_name }}_stage2/{{ item.dest }}"
+    mode: "0600"
+  loop:
+    - { data: "{{ stage2_inventory }}", dest: inventories/stage2.yml }
+    - { data: "{{ stage2_main_vars }}", dest: vars/stage2.yml }
+    - { data: "{{ stage2_credentials }}", dest: vars/stage2-credentials.yml }
+  loop_control:
+    label: "{{ item.dest }}"
+  when: item.data | length > 0 or item.dest == 'vars/stage2.yml' and stage2_main_vars_file == ''
   delegate_to: localhost
   no_log: true
 

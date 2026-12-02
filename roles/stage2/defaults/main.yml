@@ -9,19 +9,18 @@ stage2_vm_name: ""                      # the runner VM's name in the outer vCen
 stage2_dir: "/root/LabBuilder"          # LabBuilder's copy on the runner
 stage2_wait: 7200                       # seconds to wait for the stage 2 run
 
-# What stage 2 does (generated into its blueprint and vars file)
-stage2_vcenter: ""                      # inventory name of the lab's vCenter (its ip_address is used)
-stage2_datacenter: "Datacenter"
-stage2_cluster: "Cluster"
-stage2_esx_hosts: []                    # inventory names of the lab's ESXi hosts (its vCenter and hosts are
-                                        # set up by roles/configure_vsphere before stage 2)
-stage2_datastore: "datastore1"          # where stage 2 builds; give an ESXi host this local_datastores entry
-stage2_network: "VM Network"
-stage2_isos: []                         # files in files/ copied to the runner's files/ (not to the datastore)
-stage2_ovas: []                         # e.g. [ { name: move, ova: Nutanix-Move.ova, fix_ovf: true } ], deployed by "Deploy OVF files"
-                                        # fix_ovf: unpack the OVA and put its OVF in the order vCenter's import requires
-stage2_files: []                        # other files in files/ that stage 2 needs on the runner (not uploaded to the datastore)
-stage2_groups: {}                       # more inventory groups for the stage 2 blueprint, as {group: {hosts: ..., vars: ...}};
-                                        # tag values Ansible must not fill in outside the lab with !unsafe
+# What stage 2 builds: an ordinary LabBuilder blueprint, vars file and credentials for the inner lab.
+# The outer lab fills in every {{ }} before they go to the runner (so "{{ lab_password }}" is the
+# lab password in plain text there; the lab's users have it anyway).
+stage2_inventory_file: ""               # the inner blueprint, e.g. "{{ playbook_dir }}/inventories/<lab>_stage2.yml"
+stage2_inventory: {}                    # ...or the blueprint inline (one of the two)
+stage2_main_vars_file: ""               # the inner vars file (vcenter_*, esxi_*, datastores, vm_network)
+stage2_main_vars: {}                    # ...or the vars inline
+stage2_credentials:                     # the inner credentials file
+  default_lab_password: "{{ lab_password }}"
+stage2_files: []                        # files copied to the runner's files/, e.g. "{{ playbook_dir }}/files/<file>"
+stage2_files_urls: []                   # files the runner downloads into its files/ itself (skipped when already there)
+stage2_patch_ovas: []                   # OVAs in the runner's files/ whose OVF vCenter's import refuses: each is unpacked to
+                                        # files/<name>-ovf/<name>.ovf (<name>: the OVA's file name without .ova), fixed
 stage2_pip_extra: []                    # more Python packages for the runner's venv (runner_venv)
 stage2_collections_extra: []            # more collections for the runner

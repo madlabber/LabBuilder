@@ -147,58 +147,85 @@ all:
         ansible:
       vars:
         stage2_wait: 14400            # 4 h: the Manager deploy and cluster take most of it
-        stage2_vcenter: vc01
-        stage2_esx_hosts: [esx01]
+        # the inner lab, run by LabBuilder on the Ansible VM against vc01 after Configure vSphere.
+        # The outer lab fills in every {{ }} before it goes to the runner.
+        stage2_inventory:
+          all:
+            vars:
+              lab_name: "{{ lab_name }}_stage2"
+              lab_prefix: ""
+              lab_password: "{{ lab_password }}"
+              lab_vm_datastore: datastore1
+              lab_lan1_portgroup: "VM Network"
+              lab_lan1_netmask: "{{ lab_lan1_netmask }}"
+              lab_lan1_netmask_cidr: "{{ lab_lan1_netmask_cidr }}"
+              lab_lan1_gateway: "{{ lab_lan1_gateway }}"
+              lab_lan1_dns_ip: "{{ lab_lan1_dns_ip }}"
+              lab_domain_name: "{{ lab_domain_name }}"
+            children:
+              # the VM to migrate, on esx01. Ubuntu rather than Windows: open-vm-tools and
+              # qemu-guest-agent come with the install, and a nested Server 2019 VM's VMTools service
+              # wasn't registered (see the PR).
+              ubuntu:
+                hosts:
+                  lnx01:
+                    version: "24.04"
+                    ip_address: 192.168.0.42
+                    vm_memory_mb: 2048
+                    vm_num_cpus: 2
+                    vm_disk_gb: 20
+              # the HVM hosts, for roles/configure_hpevme
+              hpevme:
+                hosts:
+                  hvm01: { ansible_host: 192.168.0.31 }
+                  hvm02: { ansible_host: 192.168.0.32 }
+                  hvm03: { ansible_host: 192.168.0.33 }
+                vars:
+                  ansible_connection: paramiko
+                  ansible_user: hvmadmin
+                  ansible_password: "{{ lab_password }}"
+                  ansible_become_password: "{{ lab_password }}"
+                  ansible_host_key_checking: false
+                  ansible_python_interpreter: /usr/bin/python3
+                  # ONTAP
+                  hpevme_ontap_address: 192.168.0.90
+                  hpevme_ontap_password: "{{ lab_password }}"
+                  hpevme_ontap_nodes: [cluster1-01, cluster1-02]
+                  hpevme_netmask: 255.255.255.0
+                  hpevme_client_match: 192.168.0.0/24
+                  hpevme_nfs_lif: 192.168.0.95
+                  hpevme_iscsi_lifs: [192.168.0.96, 192.168.0.97]
+                  # The user deploys the Manager (.30) and builds the cluster: stage 2 stops after ONTAP
+                  hpevme_manager: false
+                  hpevme_manager_ip: 192.168.0.30
+                  hpevme_manager_hostname: vme
+                  hpevme_manager_netmask: 255.255.255.0
+                  hpevme_manager_gateway: 192.168.0.1
+                  hpevme_manager_dns: 192.168.0.21
+                  hpevme_manager_domain: lab.test
+                  hpevme_manager_ntp: 192.168.0.1
+                  hpevme_admin_password: "{{ lab_password }}"
+                  # the lab's vCenter, added as a cloud for the migration
+                  hpevme_vcenter_address: 192.168.0.40
+                  hpevme_vcenter_password: "{{ lab_password }}"
+        stage2_main_vars:
+          # the lab's vCenter, set up by Configure vSphere
+          vcenter_address: "{{ hostvars['vc01'].ip_address }}"
+          vcenter_username: administrator@vsphere.local
+          vcenter_password: "{{ lab_password }}"
+          vcenter_datacenter: "Datacenter"
+          vcenter_cluster: "Cluster"
+          # the lab's ESXi host
+          esxi_hostname: esx01
+          esxi_username: root
+          esxi_password: "{{ lab_password }}"
+          vm_datastore: "datastore1"
+          iso_datastore: "datastore1"
+          vm_network: "VM Network"
         stage2_files:
-          - ubuntu-24.04.3-live-server-amd64.iso   # for lnx01
+          - "{{ playbook_dir }}/files/ubuntu-24.04.3-live-server-amd64.iso"   # for lnx01
         stage2_pip_extra: [paramiko, pycdlib, netaddr, passlib]   # passlib: the Ubuntu role's password_hash
         stage2_collections_extra: [community.general, ansible.utils, netapp.ontap]
-        stage2_groups:
-          # the VM to migrate, on esx01. Ubuntu rather than Windows: open-vm-tools and
-          # qemu-guest-agent come with the install, and a nested Server 2019 VM's VMTools service
-          # wasn't registered (see the PR).
-          ubuntu:
-            hosts:
-              lnx01:
-                version: "24.04"
-                ip_address: 192.168.0.42
-                vm_memory_mb: 2048
-                vm_num_cpus: 2
-                vm_disk_gb: 20
-          # the HVM hosts, for roles/configure_hpevme
-          hpevme:
-            hosts:
-              hvm01: { ansible_host: 192.168.0.31 }
-              hvm02: { ansible_host: 192.168.0.32 }
-              hvm03: { ansible_host: 192.168.0.33 }
-            vars:
-              ansible_connection: paramiko
-              ansible_user: hvmadmin
-              ansible_password: !unsafe "{{ default_lab_password }}"
-              ansible_become_password: !unsafe "{{ default_lab_password }}"
-              ansible_host_key_checking: false
-              ansible_python_interpreter: /usr/bin/python3
-              # ONTAP
-              hpevme_ontap_address: 192.168.0.90
-              hpevme_ontap_password: !unsafe "{{ default_lab_password }}"
-              hpevme_ontap_nodes: [cluster1-01, cluster1-02]
-              hpevme_netmask: 255.255.255.0
-              hpevme_client_match: 192.168.0.0/24
-              hpevme_nfs_lif: 192.168.0.95
-              hpevme_iscsi_lifs: [192.168.0.96, 192.168.0.97]
-              # The user deploys the Manager (.30) and builds the cluster: stage 2 stops after ONTAP
-              hpevme_manager: false
-              hpevme_manager_ip: 192.168.0.30
-              hpevme_manager_hostname: vme
-              hpevme_manager_netmask: 255.255.255.0
-              hpevme_manager_gateway: 192.168.0.1
-              hpevme_manager_dns: 192.168.0.21
-              hpevme_manager_domain: lab.test
-              hpevme_manager_ntp: 192.168.0.1
-              hpevme_admin_password: !unsafe "{{ default_lab_password }}"
-              # the lab's vCenter, added as a cloud for the migration
-              hpevme_vcenter_address: 192.168.0.40
-              hpevme_vcenter_password: !unsafe "{{ default_lab_password }}"
 
     winservers:
       hosts:
