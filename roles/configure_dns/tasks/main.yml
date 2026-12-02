@@ -30,11 +30,30 @@
   ansible.builtin.debug:
     msg: "{{ dns_records | map(attribute='name') | zip(dns_records | map(attribute='ip')) | map('join', ' ') | list }}"
 
-- name: Set up DNS on {{ dns_server }} ({{ dns_server_type }})
+# Directly when this machine can reach the server (a stage 2 runner, inside the outer lab), else
+# through VMware Tools or the Proxmox guest agent
+- name: Check whether {{ dns_server_address }} answers on WinRM
+  ansible.builtin.wait_for:
+    host: "{{ dns_server_address }}"
+    port: "{{ dns_winrm_port }}"
+    timeout: 5
+  register: dns_winrm
+  failed_when: false
+  delegate_to: localhost
+  when: dns_server_address != ''
+
+- name: Pick how to reach the DNS server
+  ansible.builtin.set_fact:
+    dns_via: "{{ 'winrm' if dns_winrm.state | default('') == 'started'
+                 else dns_host_type if dns_server != '' else '' }}"
+
+- name: Set up DNS on {{ dns_server if dns_server != '' else dns_server_address }} ({{ dns_server_type }}, {{ dns_via }})
   ansible.builtin.include_tasks: "{{ dns_server_type }}.yml"
-  when: dns_server != ''
+  when: dns_via != ''
 
 - name: No DNS server to set up
   ansible.builtin.debug:
-    msg: "No lab_domain_controller (dns_server) in this lab, so its DNS records weren't added anywhere."
-  when: dns_server == ''
+    msg: >-
+      No lab_domain_controller (dns_server) in this lab{{ ', and ' ~ dns_server_address ~ ' does not answer on WinRM'
+      if dns_server_address != '' else '' }}, so its DNS records weren't added anywhere.
+  when: dns_via == ''

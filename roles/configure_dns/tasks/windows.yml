@@ -1,13 +1,28 @@
 ---
 # DNS on the lab's Windows domain controller (AD-integrated). Each step is one PowerShell
-# script, run on the DC through VMware Tools or the Proxmox guest agent (run_ps/<host type>.yml).
+# script, run on the DC over WinRM, or through VMware Tools or the Proxmox guest agent
+# (run_ps/<dns_via>.yml).
 # A script's exit code is its number of problems; problems become warnings.
 - name: Start with no DNS warnings
   ansible.builtin.set_fact:
     dns_warnings: []
+    dns_server_name: "{{ dns_server if dns_server != '' else dns_server_address }}"
+
+- name: Connect to {{ dns_server_address }} over WinRM
+  ansible.builtin.add_host:
+    hostname: dns_winrm_host
+    ansible_host: "{{ dns_server_address }}"
+    ansible_port: "{{ dns_winrm_port }}"
+    ansible_connection: winrm
+    ansible_winrm_transport: ntlm
+    ansible_winrm_scheme: http
+    ansible_user: "{{ dns_username }}"
+    ansible_password: "{{ dns_password }}"
+  no_log: true
+  when: dns_via == 'winrm'
 
 - name: Find the DC on Proxmox
-  when: dns_host_type == 'pve'
+  when: dns_via == 'pve'
   block:
     - name: Add the Proxmox host to the inventory
       ansible.builtin.add_host:
@@ -34,7 +49,7 @@
 # Retried until it works: right after the DC is promoted, AD-integrated DNS may not take a new zone
 # yet. WIN32 9609: the zone exists already.
 - name: Add the reverse lookup zone ({{ dns_network }})
-  ansible.builtin.include_tasks: "run_ps/{{ dns_host_type }}.yml"
+  ansible.builtin.include_tasks: "run_ps/{{ dns_via }}.yml"
   vars:
     dns_ps_label: "reverse zone {{ dns_network }}"
     dns_ps_until_ok: true
@@ -45,7 +60,7 @@
 # Recursing from root hints, the DC's DNS returns SERVFAIL for some names (galaxy.ansible.com,
 # github.com) that the gateway resolves, which broke stage 2's collection install.
 - name: Forward outside lookups to {{ dns_forwarder }}
-  ansible.builtin.include_tasks: "run_ps/{{ dns_host_type }}.yml"
+  ansible.builtin.include_tasks: "run_ps/{{ dns_via }}.yml"
   vars:
     dns_ps_label: "forwarder {{ dns_forwarder }}"
     dns_ps_until_ok: true
@@ -56,7 +71,7 @@
 # A and PTR records. The A record is replaced, so a rerun also adds a missing PTR.
 # WIN32 9715: the A record was added but its PTR exists, which is fine.
 - name: Add the A and PTR records
-  ansible.builtin.include_tasks: "run_ps/{{ dns_host_type }}.yml"
+  ansible.builtin.include_tasks: "run_ps/{{ dns_via }}.yml"
   vars:
     dns_ps_label: "records {{ batch | map(attribute='name') | join(', ') }}"
     dns_ps_until_ok: false
@@ -75,7 +90,7 @@
 
 # Every A record, and every PTR in the lab network, must resolve on the DC itself
 - name: Check that every name resolves
-  ansible.builtin.include_tasks: "run_ps/{{ dns_host_type }}.yml"
+  ansible.builtin.include_tasks: "run_ps/{{ dns_via }}.yml"
   vars:
     dns_ps_label: "name check"
     dns_ps_until_ok: false
@@ -89,12 +104,12 @@
       $m | Set-Content C:\Windows\Temp\labbuilder-dns.txt;
       if ($m) { Write-Output ('missing: ' + ($m -join ', ')) }; exit $m.Count
 
-- name: DNS is set up on {{ dns_server }}
+- name: DNS is set up on {{ dns_server_name }}
   ansible.builtin.debug:
-    msg: "{{ dns_records | length }} names in {{ dns_zone }}, forward and reverse; all of them resolve on {{ dns_server }}."
+    msg: "{{ dns_records | length }} names in {{ dns_zone }}, forward and reverse; all of them resolve on {{ dns_server_name }}."
   when: dns_warnings | length == 0
 
-- name: DNS problems on {{ dns_server }} (not fatal; the lab goes on)
+- name: DNS problems on {{ dns_server_name }} (not fatal; the lab goes on)
   ansible.builtin.debug:
-    msg: "{{ ['WARNING: DNS on ' ~ dns_server ~ ' is incomplete. Missing names are listed in C:\\Windows\\Temp\\labbuilder-dns.txt on it.'] + dns_warnings }}"
+    msg: "{{ ['WARNING: DNS on ' ~ dns_server_name ~ ' is incomplete. Missing names are listed in C:\\Windows\\Temp\\labbuilder-dns.txt on it.'] + dns_warnings }}"
   when: dns_warnings | length > 0

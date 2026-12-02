@@ -16,11 +16,16 @@ Sets up the lab's DNS once, on the lab's DNS server, right after the DC is built
    - checks that every name resolves on the server: each A record, and each PTR inside the lab network.
 3. **Reports problems as warnings.** The lab goes on, because its DNS may be hosted on something this role can't manage yet. The missing names are also written to `C:\Windows\Temp\labbuilder-dns.txt` on the DC.
 
-The PowerShell runs on the DC through VMware Tools (vCenter or a standalone ESXi host) or the QEMU guest agent (Proxmox): `tasks/run_ps/vmw.yml` and `tasks/run_ps/pve.yml`, one place each.
+**How the PowerShell reaches the server:**
+- **Directly, over WinRM,** when the server answers on port 5985 from where LabBuilder runs (`tasks/run_ps/winrm.yml`). That's the case in a stage 2 lab: LabBuilder runs on the lab runner, next to the outer lab's DC. A stage 2 blueprint has no DC of its own, so the server is `lab_lan1_dns_ip`. It logs in as `Administrator` with the lab password; set `dns_username` and `dns_password` when the server is in another domain. This needs only `pywinrm`, which the lab runner now gets.
+- **Otherwise, through the platform's guest tools:** VMware Tools (vCenter or a standalone ESXi host) or the QEMU guest agent (Proxmox), in `tasks/run_ps/vmw.yml` and `tasks/run_ps/pve.yml`. This needs the server to be a VM in this lab.
 
 | Variable | Default | |
 |---|---|---|
 | `dns_server` | `lab_domain_controller` | inventory host of the DNS server |
+| `dns_server_address` | the DC's `ip_address`, else `lab_lan1_dns_ip` | where WinRM is tried |
+| `dns_winrm_port` | 5985 | |
+| `dns_username`, `dns_password` | `Administrator`, `lab_password` | the WinRM login |
 | `dns_server_type` | `windows` | the backend; `gateway` (pfSense) is next |
 | `dns_zone` | `lab_domain_name` | forward zone |
 | `dns_network` | from `lab_lan1_gateway` / `lab_lan1_netmask_cidr` | its reverse zone |

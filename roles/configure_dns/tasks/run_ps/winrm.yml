@@ -1,0 +1,19 @@
+---
+# Run dns_ps (PowerShell) on the DNS server directly, over WinRM (NTLM, dns_username/dns_password).
+#   in:  dns_ps, dns_ps_label, dns_ps_until_ok
+#   out: dns_warnings gets dns_ps_label (and the script's output) when it still fails
+# raw needs only pywinrm on this machine, not a Windows collection
+- name: "{{ dns_ps_label }} (WinRM)"
+  ansible.builtin.raw: "powershell.exe -NoProfile -NonInteractive -EncodedCommand {{ dns_ps | b64encode(encoding='utf-16-le') }}"
+  delegate_to: dns_winrm_host
+  register: dns_ps_result
+  changed_when: false
+  failed_when: false
+  until: dns_ps_result.rc is defined and (not dns_ps_until_ok | bool or dns_ps_result.rc == 0)
+  retries: "{{ dns_retries }}"
+  delay: "{{ dns_delay }}"
+
+- name: "Note a problem with {{ dns_ps_label }}"
+  ansible.builtin.set_fact:
+    dns_warnings: "{{ dns_warnings + [dns_ps_label ~ ': ' ~ ((('exit ' ~ dns_ps_result.rc ~ ' ' ~ dns_ps_result.stdout | default('')) | trim) if dns_ps_result.rc is defined else dns_ps_result.msg | default('failed'))] }}"
+  when: dns_ps_result.rc | default(1) != 0
