@@ -12,9 +12,10 @@
 {#- stage 2 (roles/stage2): LabBuilder runs again on an Ansible VM inside the lab -#}
 {%- set runners = groups.get('stage2', []) -%}
 {%- set s2 = hostvars[runners[0]] if runners else {} -%}
-{%- set move_ova = (s2.stage2_ovas | default([]) | selectattr('name', 'equalto', 'move') | list) -%}
-{%- set move_esx = (s2.stage2_esx_hosts | default(['the ESXi host']))[0] if move_ova else '' -%}
-{%- set isos = s2.stage2_isos | default([]) -%}
+{%- set s2_files = (s2.stage2_files | default([]) + s2.stage2_files_urls | default([])) | map('basename') | list -%}
+{%- set move_ova = (s2_files + s2.stage2_patch_ovas | default([])) | select('search', '(?i)move.*\\.ova$') | list -%}
+{%- set move_esx = (s2.stage2_main_vars | default({})).esxi_hostname | default('the ESXi host') if move_ova else '' -%}
+{%- set isos = s2_files | select('search', '(?i)\\.iso$') | list -%}
 {%- set win_iso = (isos | select('search', '(?i)server|win') | list + [''])[0] -%}
 {%- set lnx_iso = (isos | select('search', '(?i)debian|ubuntu|rocky|alma|centos') | list + [''])[0] -%}
 {%- set move_url = 'https://&lt;address of the move VM&gt;' if move_esx else '' -%}
@@ -182,7 +183,7 @@ ncli cluster add-to-ntp-servers servers={{ nutanix_ntp_servers or lab_lan1_gatew
 {% if move_esx %}
 <div class="note"><b>Where Move runs:</b> this lab deploys the Move OVA on <b>{{ move_esx }}</b>, next to the VMs it migrates. The Move guide documents the OVA for ESXi-to-ESXi migrations and the qcow2 on the AHV cluster for migrations to AHV, so this layout isn't one Nutanix describes. Move 6.3.3 is also qualified with AOS 6.10, and this cluster runs AOS 6.8.1. If adding the cluster as a target fails, that's the first thing to look at. The OVA is also on this desktop as <code>C:\Software\Nutanix-Move.ova</code>, if you want to deploy Move yourself (vCenter: <b>Deploy OVF Template &gt; Local file</b>).</div>
 {% else %}
-<div class="note"><b>Move isn't deployed in this lab.</b> Download the Move OVA from the Nutanix Support Portal and deploy it on <b>{{ esxs[0] }}</b> (vCenter: <b>Deploy OVF Template &gt; Local file</b>), or add it to <code>stage2_ovas</code> in the lab inventory and run the lab build again.</div>
+<div class="note"><b>Move isn't deployed in this lab.</b> Download the Move OVA from the Nutanix Support Portal and deploy it on <b>{{ esxs[0] }}</b> (vCenter: <b>Deploy OVF Template &gt; Local file</b>), or add it to the lab's stage 2 (<code>stage2_files</code>, <code>stage2_patch_ovas</code> and the stage 2 blueprint) and run the lab build again.</div>
 {% endif %}
 
 <div class="step">

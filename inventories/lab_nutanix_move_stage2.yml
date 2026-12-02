@@ -1,0 +1,23 @@
+# Stage 2 of lab_nutanix_move: run by LabBuilder on the lab's Ansible VM, against the lab's own
+# vCenter (vc01), after Configure vSphere has set it up. The outer lab fills in every template before
+# it goes to the runner, so the lab LAN values below are the outer lab's.
+all:
+  vars:
+    lab_name: "{{ lab_name }}_stage2"
+    lab_prefix: ""
+    lab_password: "{{ lab_password }}"
+    lab_vm_datastore: datastore1
+    lab_lan1_portgroup: "VM Network"
+    lab_lan1_netmask: "{{ lab_lan1_netmask }}"
+    lab_lan1_netmask_cidr: "{{ lab_lan1_netmask_cidr }}"
+    lab_lan1_gateway: "{{ lab_lan1_gateway }}"
+    lab_lan1_dns_ip: "{{ lab_lan1_dns_ip }}"
+    lab_domain_name: "{{ lab_domain_name }}"
+  children:
+    # Nutanix Move, from the OVF that stage2_patch_ovas fixed (files/<ova name>-ovf/<ova name>.ovf)
+    ovf:
+      hosts:
+        move:
+          ovf_file: files/Nutanix-Move-ovf/Nutanix-Move.ovf
+          ovf_networks: { "VM Network": "VM Network" }
+          ovf_properties: {}

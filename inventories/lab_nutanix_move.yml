@@ -125,15 +125,30 @@ all:
       hosts:
         ansible:
       vars:
-        stage2_vcenter: vc01
-        stage2_esx_hosts: [esx01]
-        stage2_isos:                   # for the user to build a Windows and a Linux VM to migrate (copied to the runner)
-          - 17763.737.190906-2324.rs5_release_svc_refresh_SERVER_EVAL_x64FRE_en-us_1.iso   # Windows Server 2019 eval
-          - debian-12.11.0-amd64-netinst.iso                                               # Debian 12
-        # Nutanix Move from its OVA, on esx01 (DHCP address). The Move guide documents the OVA for
-        # ESXi-to-ESXi; this lab uses it for ESXi-to-AHV. Without the OVA, leave stage2_ovas out.
-        stage2_ovas:
-          - { name: move, ova: Nutanix-Move.ova, fix_ovf: true }   # its OVF needs reordering for vCenter's import
+        # the inner lab: Move from its OVA on esx01 (DHCP address). The Move guide documents the OVA
+        # for ESXi-to-ESXi; this lab uses it for ESXi-to-AHV. Without the OVA, drop it from the files.
+        stage2_inventory_file: "{{ playbook_dir }}/inventories/lab_nutanix_move_stage2.yml"
+        stage2_main_vars:
+          # the lab's vCenter, set up by Configure vSphere
+          vcenter_address: "{{ hostvars['vc01'].ip_address }}"
+          vcenter_username: administrator@vsphere.local
+          vcenter_password: "{{ lab_password }}"
+          vcenter_datacenter: "Datacenter"
+          vcenter_cluster: "Cluster"
+          # the lab's ESXi host
+          esxi_hostname: esx01
+          esxi_username: root
+          esxi_password: "{{ lab_password }}"
+          vm_datastore: "datastore1"
+          iso_datastore: "datastore1"
+          vm_network: "VM Network"
+        stage2_files:
+          - "{{ playbook_dir }}/files/Nutanix-Move.ova"
+          # for the user to build a Windows and a Linux VM to migrate
+          - "{{ playbook_dir }}/files/17763.737.190906-2324.rs5_release_svc_refresh_SERVER_EVAL_x64FRE_en-us_1.iso"
+          - "{{ playbook_dir }}/files/debian-12.11.0-amd64-netinst.iso"
+        stage2_patch_ovas:
+          - Nutanix-Move.ova   # its OVF needs reordering for vCenter's import
 
     winservers:
       hosts:
