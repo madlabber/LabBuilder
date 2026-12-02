@@ -1,0 +1,40 @@
+---
+# The lab's DNS records, set up once on the lab's DNS server. Problems are reported as warnings,
+# not failures: the lab's DNS may be hosted on something this role can't manage yet.
+- name: Pick the host type
+  ansible.builtin.set_fact:
+    dns_host_type: "{{ 'pve' if pve_address | default('') != '' else 'vmw' }}"
+
+# One list, built once from the whole inventory; the first entry for a name wins
+- name: Collect the lab's DNS records
+  ansible.builtin.set_fact:
+    dns_records: >-
+      {%- set found = [] -%}
+      {%- set seen = [] -%}
+      {%- for h in groups['all'] -%}
+      {%- set hv = hostvars[h] -%}
+      {%- set rs = [] -%}
+      {%- if hv.ip_address is defined -%}{%- set _ = rs.append({'name': h, 'ip': hv.ip_address}) -%}{%- endif -%}
+      {%- if hv.cluster_name is defined and hv.cluster_mgmt_ip is defined and hv.cluster_setup | default(true) -%}
+      {%- set _ = rs.append({'name': hv.cluster_name, 'ip': hv.cluster_mgmt_ip}) -%}{%- endif -%}
+      {%- if hv.partner is defined and hv.partner_ip is defined -%}
+      {%- set _ = rs.append({'name': hv.partner, 'ip': hv.partner_ip}) -%}{%- endif -%}
+      {%- for r in hv.extra_dns_records | default([]) -%}{%- set _ = rs.append(r) -%}{%- endfor -%}
+      {%- for r in rs -%}
+      {%- if r.name not in seen -%}{%- set _ = seen.append(r.name) -%}{%- set _ = found.append({'name': r.name, 'ip': r.ip | string}) -%}{%- endif -%}
+      {%- endfor -%}
+      {%- endfor -%}
+      {{ found }}
+
+- name: Show the records ({{ dns_records | length }})
+  ansible.builtin.debug:
+    msg: "{{ dns_records | map(attribute='name') | zip(dns_records | map(attribute='ip')) | map('join', ' ') | list }}"
+
+- name: Set up DNS on {{ dns_server }} ({{ dns_server_type }})
+  ansible.builtin.include_tasks: "{{ dns_server_type }}.yml"
+  when: dns_server != ''
+
+- name: No DNS server to set up
+  ansible.builtin.debug:
+    msg: "No lab_domain_controller (dns_server) in this lab, so its DNS records weren't added anywhere."
+  when: dns_server == ''

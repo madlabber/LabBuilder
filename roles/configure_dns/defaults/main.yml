@@ -1,0 +1,18 @@
+---
+# The lab's DNS server and what kind it is. windows: the lab's domain controller (AD-integrated
+# DNS). More kinds plug in as tasks/<type>.yml (next: gateway, the pfSense router).
+dns_server: "{{ lab_domain_controller | default('') }}"   # inventory host of the DNS server
+dns_server_type: windows
+
+dns_zone: "{{ lab_domain_name }}"                           # forward zone for the A records
+dns_network: "{{ (lab_lan1_gateway ~ '/' ~ lab_lan1_netmask_cidr) | ansible.utils.ipaddr('network/prefix') }}"   # its reverse zone
+dns_forwarder: "{{ lab_lan1_gateway }}"                     # outside lookups go to the lab gateway
+
+# Records: every host with an ip_address, each ONTAP cluster name (cluster_name ->
+# cluster_mgmt_ip), each HA partner (partner -> partner_ip), and any extra_dns_records on
+# a host, e.g. extra_dns_records: [ { name: vme, ip: 192.168.0.30 } ] for VMs no play builds.
+dns_records_per_call: 15                                    # records per PowerShell call
+
+# DNS problems are reported, not fatal: the lab's DNS may be on something this role can't manage yet
+dns_retries: 10
+dns_delay: 30
