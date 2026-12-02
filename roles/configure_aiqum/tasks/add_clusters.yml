@@ -1,0 +1,92 @@
+---
+# Adds each ONTAP cluster as a Unified Manager data source (POST /api/admin/datasources/clusters),
+# from the VM itself, which is on the lab network. Clusters already there are left alone.
+# Each cluster connects back to Unified Manager by name, so it needs DNS that knows the VM
+# (the vsims here came up without any); clusters that already have DNS keep theirs.
+# A new vsim has no data aggregate: the add succeeds, but Unified Manager 9.16's discovery fails
+# ("IN ( )" SQL error in ocumserver.log) until the cluster has one; it recovers on its own after.
+- name: Read each cluster's DNS settings
+  ansible.builtin.uri:
+    url: "https://{{ item.address }}/api/name-services/dns?fields=svm,domains,servers"
+    user: "{{ item.username | default('admin') }}"
+    password: "{{ item.password | default(lab_password) }}"
+    force_basic_auth: true
+    validate_certs: false
+  loop: "{{ aiqum_clusters }}"
+  loop_control:
+    label: "{{ item.address }}"
+  register: aiqum_cluster_dns
+  no_log: true
+
+- name: Read each cluster's name
+  ansible.builtin.uri:
+    url: "https://{{ item.item.address }}/api/cluster?fields=name"
+    user: "{{ item.item.username | default('admin') }}"
+    password: "{{ item.item.password | default(lab_password) }}"
+    force_basic_auth: true
+    validate_certs: false
+  loop: "{{ aiqum_cluster_dns.results }}"
+  loop_control:
+    label: "{{ item.item.address }}"
+  when: item.json.num_records | default(0) == 0
+  register: aiqum_cluster_names
+  no_log: true
+
+- name: Give clusters without DNS the lab's DNS ({{ lab_domain_name }}, {{ lab_lan1_dns_ip }})
+  ansible.builtin.uri:
+    url: "https://{{ item.item.item.address }}/api/name-services/dns"
+    method: POST
+    user: "{{ item.item.item.username | default('admin') }}"
+    password: "{{ item.item.item.password | default(lab_password) }}"
+    force_basic_auth: true
+    validate_certs: false
+    body_format: json
+    body:
+      svm: { name: "{{ item.json.name }}" }
+      domains: ["{{ lab_domain_name }}"]
+      servers: ["{{ lab_lan1_dns_ip }}"]
+    status_code: [200, 201]
+  loop: "{{ aiqum_cluster_names.results | rejectattr('skipped', 'defined') | list }}"
+  loop_control:
+    label: "{{ item.item.item.address }}"
+  no_log: true
+
+- name: List the clusters Unified Manager already has
+  ansible.builtin.uri:
+    url: https://localhost/api/admin/datasources/clusters
+    user: umadmin
+    password: "{{ aiqum_umadmin_password }}"
+    force_basic_auth: true
+    validate_certs: false
+  register: aiqum_datasources
+  no_log: true
+
+- name: Add each new cluster
+  ansible.builtin.uri:
+    url: https://localhost/api/admin/datasources/clusters
+    method: POST
+    user: umadmin
+    password: "{{ aiqum_umadmin_password }}"
+    force_basic_auth: true
+    validate_certs: false
+    body_format: json
+    body:
+      address: "{{ item.address }}"
+      username: "{{ item.username | default('admin') }}"
+      password: "{{ item.password | default(lab_password) }}"
+      port: 443
+      protocol: https
+    status_code: [200, 201, 202]
+  loop: "{{ aiqum_clusters }}"
+  loop_control:
+    label: "{{ item.address }}"
+  when: item.address not in (aiqum_datasources.json.records | default([]) | map(attribute='address') | list)
+  register: aiqum_add
+  no_log: true
+
+- name: Show the result of each add
+  ansible.builtin.debug:
+    msg: "{{ item.item.address }}: {{ 'already added' if item is skipped else (item.status ~ ' ' ~ (item.json | default({}) | to_json)[:300]) }}"
+  loop: "{{ aiqum_add.results }}"
+  loop_control:
+    label: "{{ item.item.address }}"
