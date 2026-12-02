@@ -19,25 +19,12 @@ There are numerous example lab blueprints in the inventories folder.
 
 
 # requirements
-ansible 2.17+
-ansible-galaxy collections:
-- community.vmware
-- vmware.vmware
-- community.general
-- netapp.ontap
-- community.proxmox
+ansible 2.14+
+ansible-galaxy collections: 
+- See requirements.yml
 
-python libraries
-- pycdlib
-- paramiko
-- pywinrm
-- pyvmomi
-- netapp-lib
-- jmespath
-- proxmoxer
-- passlib
-- "bcrypt<4.0.1"
-- netaddr
+python libraries:
+- See requirements.txt
 
 Additional packages:
 - mtools
@@ -45,8 +32,10 @@ Additional packages:
   qemu-utils
 - xorriso
 
-ESXi host(s)
-vCenter Server
+Supported Hypervisors:
+- vSphere 7.x, 8.x or 9.x
+- Standalone ESXi 7.x, 8.x, or 9.x (esxi free license not supported)
+- Proxmox 9.x
 
 # Usage 
 --------
@@ -73,21 +62,20 @@ vCenter Server
 
 6. Build the lab blueprint
     ```
-    make lab lab_test
+    make build lab_test
     ```
     
 ### Using an alternate config
 You can use alternate config files to target different hosting environments.  For example you may have one environment hosted on VMware, and another environment hosted on Proxmox.
 
-1. create the config file using the main config as a reference
+1. create an alternate config file
    ```
-   cp vars/main.yml vars/altconfig.yml
    make configure config=altconfig
    ```
 2. use the alternate config in the make commands
    ```
-   make prep lab_test config:altconfig
-   make lab lab_test config=altconfig
+   make prep lab_test config=altconfig
+   make build lab_test config=altconfig
 
 ### Building a portion of a blueprint
 You may want to limit the build to only a portion of a blueprint, as shown in these examples:
@@ -99,7 +87,7 @@ make lab_test config=altconfig limit=server02,router01
 ### Overriding the datastore in the blueprint
 You may want to build the VMs in a datastore other than the one specified in the blueprint:
 ```
-make lab lab_test datastore=datastore1
+make build lab_test datastore=datastore1
 ```
 
 ### Printing the inventory graph of a blueprint
