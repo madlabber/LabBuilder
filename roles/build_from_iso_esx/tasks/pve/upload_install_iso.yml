@@ -9,5 +9,11 @@
     src: "{{ playbook_dir }}/files/{{install_iso}}"
     dest: "{{ iso_path }}/{{install_iso}}"
   delegate_to: temp_host
+  vars:
+    # Stage the upload on the ISO storage, not in ~/.ansible/tmp on the host's root disk, and use
+    # sftp only: when the root disk filled up, Ansible fell back to a method that reads the whole
+    # file into memory, and a 16 GB ISO got the controller killed (out of memory).
+    ansible_remote_tmp: "{{ iso_path }}/.ansible-tmp"
+    ansible_ssh_transfer_method: sftp
   # when:
   # - not install_iso_exists.stat.exists
