@@ -69,10 +69,14 @@
   register: result
   until: result is succeeded
   ignore_errors: true
-  loop:
-    - "subscription-manager register --org {{ rhsm_orgid }} --activationkey {{ rhsm_activationkey }}"
-    - "subscription-manager repos --enable codeready-builder-for-rhel-{{ (version|string).split('.')[0] }}-x86_64-rpms"
-    - "yum install -y https://dl.fedoraproject.org/pub/epel/epel-release-latest-{{ (version|string).split('.')[0] }}.noarch.rpm"
+  # Register only with an activation key; without one, the kickstart made the install DVD the package source
+  loop: >-
+    {{ (['subscription-manager register --org ' ~ rhsm_orgid ~ ' --activationkey ' ~ rhsm_activationkey,
+         'subscription-manager repos --enable codeready-builder-for-rhel-' ~ rhel_major ~ '-x86_64-rpms']
+        if rhsm_activationkey is defined else [])
+       + ['yum install -y https://dl.fedoraproject.org/pub/epel/epel-release-latest-' ~ rhel_major ~ '.noarch.rpm'] }}
+  vars:
+    rhel_major: "{{ (version|string).split('.')[0] }}"
   when: distro|lower == "rhel"
 
 - name: Install xRDP
