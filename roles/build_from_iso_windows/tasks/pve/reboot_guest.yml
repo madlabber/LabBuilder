@@ -43,7 +43,7 @@
     qm_output.rc == 0 and 
     (qm_output.stdout | from_json) 
     | rejectattr('name', 'equalto', 'lo') 
-    | map(attribute='ip-addresses') 
+    | map(attribute='ip-addresses', default=[]) 
     | flatten 
     | selectattr('ip-address-type', 'equalto', 'ipv4') 
     | list 

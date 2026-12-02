@@ -96,6 +96,18 @@
         systemctl restart qemu-guest-agent
 
         %end
+        {% if distro|lower == "rhel" and rhsm_activationkey is not defined %}
+
+        # RHEL without a subscription: use the install DVD, which stays attached, as the package source
+        %post --nochroot --log=/mnt/sysroot/root/post-dvd.log
+        dvd_label=$(blkid -s LABEL -o value $(findmnt -n -o SOURCE /run/install/sources/mount-0000-cdrom))
+        mkdir -p /mnt/sysroot/mnt/rhel-dvd
+        echo "LABEL=$dvd_label /mnt/rhel-dvd iso9660 ro,nofail 0 0" >> /mnt/sysroot/etc/fstab
+        for r in BaseOS AppStream; do
+          printf '[rhel-dvd-%s]\nname=RHEL DVD %s\nbaseurl=file:///mnt/rhel-dvd/%s\nenabled=1\ngpgcheck=1\ngpgkey=file:///etc/pki/rpm-gpg/RPM-GPG-KEY-redhat-release\n\n' $r $r $r
+        done > /mnt/sysroot/etc/yum.repos.d/rhel-dvd.repo
+        %end
+        {% endif %}
 
         # Completion Action
         reboot
