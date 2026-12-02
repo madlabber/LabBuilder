@@ -1,0 +1,26 @@
+---
+# Run a command in the VM through its QEMU guest agent, from the Proxmox host.
+#   in:  aiqum_cmd (bash), aiqum_cmd_label, aiqum_cmd_timeout (seconds), aiqum_vmid
+#   out: aiqum_rc (exit code), aiqum_out (the end of its output)
+# The command goes in base64, so no quoting survives to the command line.
+- name: "{{ aiqum_cmd_label }} (QEMU guest agent)"
+  ansible.builtin.command:
+    argv: [qm, guest, exec, "{{ aiqum_vmid }}", --timeout, "{{ aiqum_cmd_timeout }}", --,
+           /bin/bash, -c, "echo {{ aiqum_cmd | b64encode }} | base64 -d | bash"]
+  delegate_to: temp_host
+  register: aiqum_qm
+  changed_when: false
+  failed_when: false
+  # retried while the guest agent isn't answering yet (qm itself fails)
+  until: aiqum_qm.rc == 0
+  retries: 20
+  delay: 15
+  no_log: true
+
+# qm prints JSON; "exited": 0 means the command was still running when the timeout came
+- name: Read the result of {{ aiqum_cmd_label }}
+  ansible.builtin.set_fact:
+    aiqum_rc: "{{ r.exitcode | default(1) if r.exited | default(0) == 1 else 1 }}"
+    aiqum_out: "{{ r['out-data'] | default('') if r.exited | default(0) == 1 else 'still running after ' ~ aiqum_cmd_timeout ~ ' s' }}"
+  vars:
+    r: "{{ aiqum_qm.stdout | from_json if aiqum_qm.rc == 0 else {'exited': 1, 'exitcode': 1, 'out-data': aiqum_qm.stderr | default('qm guest exec failed')} }}"

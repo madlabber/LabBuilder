@@ -643,12 +643,15 @@
       - pve_address|default('') == ''
       - ovf_file|default('') != ''
 
-# Unified Manager on Linux: build_from_iso_centos makes the VM ("Server with GUI"), then
-# configure_aiqum runs NetApp's documented install and adds the lab's ONTAP clusters
-# (roles/configure_aiqum). install_file is the el8 or el9 zip matching linux_version.
+# Unified Manager on Linux: build_from_iso_centos makes the VM ("Server with GUI"), with the
+# installer zip on its kickstart ISO, then configure_aiqum runs NetApp's documented install and
+# adds the lab's ONTAP clusters, inside the VM through the guest tools (roles/configure_aiqum).
+# install_file is the el8 or el9 zip matching linux_version.
 - name: Build AIQUM on linux
   hosts: aiqum
   gather_facts: false
+  vars:
+    aiqum_zip: "{{ install_file if install_file is abs else playbook_dir ~ '/' ~ install_file }}"
   vars_files:
     - defaults/main.yml
     - "{{ mainvars }}"
@@ -656,6 +659,18 @@
   tasks:
     - include_vars: vars/rhsm_secrets.yml
       ignore_errors: true
+    - name: Check the Unified Manager installer zip ({{ install_file }})
+      ansible.builtin.stat:
+        path: "{{ aiqum_zip }}"
+        get_checksum: false
+      register: aiqum_zip_stat
+      delegate_to: localhost
+      when: install_file|default('') != ''
+    - name: Stop if the installer zip is missing
+      ansible.builtin.assert:
+        that: aiqum_zip_stat.stat.exists
+        fail_msg: "{{ install_file }} not found. Download it from the NetApp Support Site into files/."
+      when: install_file|default('') != ''
     - include_role:
         name: build_from_iso_centos
       vars:
@@ -680,8 +695,19 @@
         vm_num_cpus: 4
         vm_disk_gb: 200
         install_xrdp: true
+        # the installer zip goes in on the kickstart ISO, which stays attached (configure_aiqum)
+        extra_files: ["{{ aiqum_zip }}"]
       when:
         - install_file|default('') != ''
+
+    # build_from_iso_centos leaves its copy of the extra files and the kickstart ISO in
+    # files/<vm name>/; with the zip that's twice its size
+    - name: Remove the build's copy of the installer zip and ISO
+      ansible.builtin.file:
+        path: "{{ playbook_dir }}/files/{{ lab_prefix | default('') }}{{ inventory_hostname }}"
+        state: absent
+      delegate_to: localhost
+      when: install_file|default('') != ''
 
     - include_role:
         name: configure_aiqum

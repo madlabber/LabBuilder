@@ -1,0 +1,62 @@
+---
+# Run a command in the VM through VMware Tools (vCenter or a standalone ESXi host).
+#   in:  aiqum_cmd (bash), aiqum_cmd_label, aiqum_cmd_timeout (seconds), aiqum_cmd_log (its log in the VM)
+#   out: aiqum_rc (exit code), aiqum_out (the end of its log)
+# The command goes in base64, so no quoting survives to the command line. VMware Tools returns
+# only the exit code, so the output is read back from the log (the script's own log, which is short).
+- name: "{{ aiqum_cmd_label }} (VMware Tools)"
+  community.vmware.vmware_vm_shell:
+    hostname: "{{ vcenter_address }}"
+    username: "{{ vcenter_username }}"
+    password: "{{ vcenter_password }}"
+    validate_certs: false
+    datacenter: "{{ vcenter_datacenter | default(omit) }}"
+    vm_id: "{{ aiqum_vm_name }}"
+    vm_username: "{{ aiqum_vm_username }}"
+    vm_password: "{{ aiqum_vm_password }}"
+    vm_shell: /bin/bash
+    vm_shell_args: "-c 'echo {{ aiqum_cmd | b64encode }} | base64 -d | bash'"
+    wait_for_process: true
+    timeout: "{{ aiqum_cmd_timeout }}"
+  delegate_to: localhost
+  register: aiqum_shell
+  failed_when: false
+  # retried while VMware Tools isn't answering yet
+  until: aiqum_shell.exit_code is defined or 'timeout' in aiqum_shell.msg | default('') | lower
+  retries: 20
+  delay: 15
+  no_log: true
+
+- name: Read the log of {{ aiqum_cmd_label }}
+  community.vmware.vmware_guest_file_operation:
+    hostname: "{{ vcenter_address }}"
+    username: "{{ vcenter_username }}"
+    password: "{{ vcenter_password }}"
+    validate_certs: false
+    datacenter: "{{ vcenter_datacenter | default(omit) }}"
+    vm_id: "{{ aiqum_vm_name }}"
+    vm_username: "{{ aiqum_vm_username }}"
+    vm_password: "{{ aiqum_vm_password }}"
+    fetch:
+      src: "{{ aiqum_cmd_log }}"
+      dest: "{{ aiqum_local_log }}"
+  delegate_to: localhost
+  failed_when: false
+  no_log: true
+  vars:
+    aiqum_local_log: "/tmp/{{ aiqum_vm_name }}-{{ aiqum_cmd_log | basename }}"
+
+- name: Read the result of {{ aiqum_cmd_label }}
+  ansible.builtin.set_fact:
+    aiqum_rc: "{{ aiqum_shell.exit_code | default(1) }}"
+    aiqum_out: >-
+      {{ lookup('ansible.builtin.file', aiqum_local_log, errors='ignore') | default('', true)
+         if aiqum_shell.exit_code is defined else aiqum_shell.msg | default('VMware Tools: no result') }}
+  vars:
+    aiqum_local_log: "/tmp/{{ aiqum_vm_name }}-{{ aiqum_cmd_log | basename }}"
+
+- name: Remove the local copy of the log
+  ansible.builtin.file:
+    path: "/tmp/{{ aiqum_vm_name }}-{{ aiqum_cmd_log | basename }}"
+    state: absent
+  delegate_to: localhost

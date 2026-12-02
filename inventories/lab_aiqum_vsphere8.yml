@@ -3,9 +3,8 @@
 # through the lab runner (ansible). AIQUM is installed by roles/configure_aiqum and the cluster is
 # added to it; install_file and linux_version choose the AIQUM version (9.14, 9.16 or 9.18).
 #
-# From outside the lab (the gateway's WAN address):
-#   RDP <wan>:3389         desktop (Chrome, PuTTY sessions for every lab host)
-#   https://<wan>/         Unified Manager (umadmin / the lab password)
+# The gateway forwards only RDP (<wan>:3389) to the desktop (Chrome, PuTTY sessions for every lab
+# host). From there, https://aiqum/ is Unified Manager (umadmin / the lab password).
 all:
   hosts:
   vars:
@@ -38,17 +37,6 @@ all:
         gateway:
           ip_address:   192.168.0.1
           rdp_jumphost: 192.168.0.20
-          nat_rules:
-            - name: "Unified Manager web UI"
-              external_port: "443"
-              internal_port: "443"
-              protocol: "tcp"
-              target_ip: 192.168.0.28
-            - name: "SSH to Unified Manager (LabBuilder installs it through this)"
-              external_port: "2228"
-              internal_port: "22"
-              protocol: "tcp"
-              target_ip: 192.168.0.28
           interfaces:
             wan:  "{{lab_wan_portgroup}}"
             lan:  "{{lab_lan1_portgroup}}"

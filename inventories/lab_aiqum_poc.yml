@@ -2,11 +2,9 @@
 # simulator clusters, behind a pfSense gateway, with a domain controller for DNS.
 # Tested on Proxmox and on a standalone ESXi host; nothing here is platform-specific.
 #
-# From outside the lab (the gateway's WAN address):
-#   https://<wan>/       Unified Manager (admin / the lab password)
-#   https://<wan>:4431/  System Manager on cluster1
-#   https://<wan>:4432/  System Manager on cluster2
-#   RDP <wan>:3389       dc01 (Chrome and PuTTY installed)
+# The gateway forwards only RDP (<wan>:3389) to dc01, which has Chrome and PuTTY. From there:
+#   https://aiqum/       Unified Manager (umadmin / the lab password)
+#   https://cluster1/    System Manager on cluster1 (and cluster2)
 all:
   hosts:
   vars:
@@ -44,26 +42,6 @@ all:
               internal_port: "3389"
               protocol: "tcp"
               target_ip: 192.168.0.21
-            - name: "Unified Manager web UI"
-              external_port: "443"
-              internal_port: "443"
-              protocol: "tcp"
-              target_ip: 192.168.0.28
-            - name: "SSH to Unified Manager"
-              external_port: "2228"
-              internal_port: "22"
-              protocol: "tcp"
-              target_ip: 192.168.0.28
-            - name: "System Manager on cluster1"
-              external_port: "4431"
-              internal_port: "443"
-              protocol: "tcp"
-              target_ip: 192.168.0.70
-            - name: "System Manager on cluster2"
-              external_port: "4432"
-              internal_port: "443"
-              protocol: "tcp"
-              target_ip: 192.168.0.80
 
     dc:
       hosts:

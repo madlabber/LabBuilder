@@ -1,18 +1,17 @@
 ---
 # The Unified Manager installer zip from the NetApp Support Site, e.g.
 # files/ActiveIQUnifiedManager-9.16P2-el9.zip. Its el8/el9 must match the VM's major version.
+# main.yml puts it on the VM's kickstart ISO when the VM is built.
 aiqum_install_file: "{{ install_file | default('') }}"
 
-# How LabBuilder reaches the VM: as root with its key, through the lab gateway, which forwards
-# aiqum_ssh_nat_port on its WAN address to the VM's port 22 (see nat_rules). Set aiqum_ssh_host
-# to connect directly.
-aiqum_ssh_host: ""
-aiqum_ssh_nat_port: 2228
-aiqum_ssh_key: "~/.ssh/labbuilder_stage2"   # LabBuilder's key (configure_runner's); added to root
-aiqum_gateway_vm: "{{ lab_prefix | default('') }}gateway"
+# The VM, and the login the guest tools use in it (build_from_iso_centos sets root's password)
+aiqum_vm_name: "{{ lab_prefix | default('') }}{{ inventory_hostname }}"
+aiqum_vm_username: root
+aiqum_vm_password: "{{ lab_password }}"
 
 # Where the installer is unpacked on the VM
 aiqum_stage_dir: /opt/aiqum-install
+aiqum_install_timeout: 5400                # seconds
 
 # umadmin is created before the install with the lab password, so Unified Manager doesn't
 # start with the default "admin" password that has to be changed in the web UI.
