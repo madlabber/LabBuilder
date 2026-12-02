@@ -7,6 +7,7 @@
   ansible.builtin.set_fact:
     dns_warnings: []
     dns_server_name: "{{ dns_server if dns_server != '' else dns_server_address }}"
+    dns_reverse_networks: "{{ ([dns_network] + dns_reverse_zones) | unique }}"
 
 - name: Connect to {{ dns_server_address }} over WinRM
   ansible.builtin.add_host:
@@ -46,16 +47,19 @@
              | selectattr('name', 'eq', (lab_prefix | default('') ~ dns_server) | replace('_', '-'))
              | map(attribute='vmid') | first }}
 
-# Retried until it works: right after the DC is promoted, AD-integrated DNS may not take a new zone
-# yet. WIN32 9609: the zone exists already.
-- name: Add the reverse lookup zone ({{ dns_network }})
+# The lab network's reverse zone, then any in dns_reverse_zones. Retried until it works: right after
+# the DC is promoted, AD-integrated DNS may not take a new zone yet. WIN32 9609: the zone exists already.
+- name: Add the reverse lookup zones
   ansible.builtin.include_tasks: "run_ps/{{ dns_via }}.yml"
   vars:
-    dns_ps_label: "reverse zone {{ dns_network }}"
+    dns_ps_label: "reverse zone {{ dns_reverse_net }}"
     dns_ps_until_ok: true
     dns_ps: >-
-      try { Add-DnsServerPrimaryZone -NetworkId {{ dns_network }} -ReplicationScope Domain -ErrorAction Stop }
+      try { Add-DnsServerPrimaryZone -NetworkId {{ dns_reverse_net }} -ReplicationScope Domain -ErrorAction Stop }
       catch { if ($_.FullyQualifiedErrorId -notmatch 'WIN32 9609') { Write-Output $_.Exception.Message; exit 1 } }; exit 0
+  loop: "{{ dns_reverse_networks }}"
+  loop_control:
+    loop_var: dns_reverse_net
 
 # Recursing from root hints, the DC's DNS returns SERVFAIL for some names (galaxy.ansible.com,
 # github.com) that the gateway resolves, which broke stage 2's collection install.
@@ -88,14 +92,14 @@
     loop_var: batch
     label: "{{ batch | length }} records"
 
-# Every A record, and every PTR in the lab network, must resolve on the DC itself
+# Every A record, and every PTR in one of the reverse zones, must resolve on the DC itself
 - name: Check that every name resolves
   ansible.builtin.include_tasks: "run_ps/{{ dns_via }}.yml"
   vars:
     dns_ps_label: "name check"
     dns_ps_until_ok: false
-    # PowerShell rows: @('name','ip','1' when the address is in the lab network, so its PTR is checked)
-    dns_check: "{% for r in dns_records %}@('{{ r.name }}','{{ r.ip }}','{{ '1' if r.ip | ansible.utils.ipaddr(dns_network) else '0' }}'){{ '' if loop.last else ',' }}{% endfor %}"
+    # PowerShell rows: @('name','ip','1' when the address is in a reverse zone, so its PTR is checked)
+    dns_check: "{% for r in dns_records %}@('{{ r.name }}','{{ r.ip }}','{% set z = namespace(in_zone='0') %}{% for n in dns_reverse_networks %}{% if r.ip | ansible.utils.ipaddr(n) %}{% set z.in_zone = '1' %}{% endif %}{% endfor %}{{ z.in_zone }}'){{ '' if loop.last else ',' }}{% endfor %}"
     dns_ps: >-
       $m = @(); foreach ($r in @({{ dns_check }})) {
       $a = Resolve-DnsName -Name ($r[0] + '.{{ dns_zone }}') -Type A -Server 127.0.0.1 -DnsOnly -ErrorAction SilentlyContinue | Where-Object { $_.IPAddress -eq $r[1] };
