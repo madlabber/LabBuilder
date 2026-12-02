@@ -8,7 +8,17 @@
     - "{{ credentials }}"
 
   vars:
-    lab_vms: "{{ groups['all'] | difference(['localhost']) | map('regex_replace', '^(.*)$', lab_prefix ~ '\\1') | list }}"
+    lab_vms: >-
+      {%- set vms = [] -%}
+      {%- for host in groups['all'] | difference(['localhost']) -%}
+        {%- set _ = vms.append(lab_prefix ~ host) -%}
+        {%- set partner = hostvars[host].partner | default('') -%}
+        {%- if partner | length > 0 -%}
+          {%- set partner_name = hostvars[host].partner_name | default(lab_name ~ '_' ~ partner) -%}
+          {%- set _ = vms.append(partner_name) -%}
+        {%- endif -%}
+      {%- endfor -%}
+      {{ vms | unique | list }}
 
   tasks:
     - block:
