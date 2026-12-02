@@ -689,9 +689,13 @@
         # every simulator with a cluster management address (one per cluster; an HA partner
         # has none), unless it sets cluster_setup: false
         aiqum_clusters: >-
-          {{ groups['vsims'] | default([]) | map('extract', hostvars)
-             | selectattr('cluster_mgmt_ip', 'defined') | rejectattr('cluster_setup', 'sameas', false)
-             | map(attribute='cluster_mgmt_ip') | map('community.general.dict_kv', 'address') | list }}
+          {%- set found = [] -%}
+          {%- for h in groups['vsims'] | default([]) -%}
+          {%- if hostvars[h].cluster_mgmt_ip is defined and hostvars[h].cluster_setup | default(true) -%}
+          {%- set _ = found.append({'address': hostvars[h].cluster_mgmt_ip}) -%}
+          {%- endif -%}
+          {%- endfor -%}
+          {{ found }}
       when:
         - install_file|default('') != ''
         - state | default('present') != 'absent'
