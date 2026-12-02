@@ -173,8 +173,7 @@
       - "Enable-NetFirewallRule -DisplayGroup 'Remote Desktop'"
       # Disable firewall for Domain, Public and Private profiles
       - "Set-NetFirewallProfile -Profile Domain,Public,Private -Enabled False"
-      # Create reverse lookup zone
-      - "Add-DnsServerPrimaryZone -NetworkID {{ (vm_gateway ~ '/' ~ vm_netmask_cidr) | ansible.utils.ipaddr('subnet') }} -ReplicationScope Domain"
+      # (the reverse lookup zone comes from roles/configure_dns)
       # Clear the server manager dcpromo flag
       - Get-Process ServerManager -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
       - Set-ItemProperty -Path 'HKLM:\SOFTWARE\Microsoft\ServerManager\Roles\10' -Name 'ConfigurationState' -Value 2 -Type DWord -ErrorAction SilentlyContinue

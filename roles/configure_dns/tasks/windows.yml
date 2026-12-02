@@ -1,0 +1,100 @@
+---
+# DNS on the lab's Windows domain controller (AD-integrated). Each step is one PowerShell
+# script, run on the DC through VMware Tools or the Proxmox guest agent (run_ps/<host type>.yml).
+# A script's exit code is its number of problems; problems become warnings.
+- name: Start with no DNS warnings
+  ansible.builtin.set_fact:
+    dns_warnings: []
+
+- name: Find the DC on Proxmox
+  when: dns_host_type == 'pve'
+  block:
+    - name: Add the Proxmox host to the inventory
+      ansible.builtin.add_host:
+        hostname: temp_host
+        group: "temp_hosts"
+        ansible_host: '{{ pve_address }}'
+        ansible_user: '{{ pve_username }}'
+        ansible_ssh_common_args: '-o UserKnownHostsFile=/dev/null -o StrictHostKeyChecking=no'
+      no_log: true
+
+    - name: List the VMs on Proxmox
+      ansible.builtin.command: pvesh get /cluster/resources --type vm --output-format json
+      delegate_to: temp_host
+      register: dns_pve_vms
+      changed_when: false
+
+    - name: Keep the DC's VM ID
+      ansible.builtin.set_fact:
+        dns_dc_vmid: >-
+          {{ dns_pve_vms.stdout | from_json
+             | selectattr('name', 'eq', (lab_prefix | default('') ~ dns_server) | replace('_', '-'))
+             | map(attribute='vmid') | first }}
+
+# Retried until it works: right after the DC is promoted, AD-integrated DNS may not take a new zone
+# yet. WIN32 9609: the zone exists already.
+- name: Add the reverse lookup zone ({{ dns_network }})
+  ansible.builtin.include_tasks: "run_ps/{{ dns_host_type }}.yml"
+  vars:
+    dns_ps_label: "reverse zone {{ dns_network }}"
+    dns_ps_until_ok: true
+    dns_ps: >-
+      try { Add-DnsServerPrimaryZone -NetworkId {{ dns_network }} -ReplicationScope Domain -ErrorAction Stop }
+      catch { if ($_.FullyQualifiedErrorId -notmatch 'WIN32 9609') { Write-Output $_.Exception.Message; exit 1 } }; exit 0
+
+# Recursing from root hints, the DC's DNS returns SERVFAIL for some names (galaxy.ansible.com,
+# github.com) that the gateway resolves, which broke stage 2's collection install.
+- name: Forward outside lookups to {{ dns_forwarder }}
+  ansible.builtin.include_tasks: "run_ps/{{ dns_host_type }}.yml"
+  vars:
+    dns_ps_label: "forwarder {{ dns_forwarder }}"
+    dns_ps_until_ok: true
+    dns_ps: >-
+      try { Set-DnsServerForwarder -IPAddress {{ dns_forwarder }} -UseRootHint $true -ErrorAction Stop; Clear-DnsServerCache -Force }
+      catch { Write-Output $_.Exception.Message; exit 1 }; exit 0
+
+# A and PTR records. The A record is replaced, so a rerun also adds a missing PTR.
+# WIN32 9715: the A record was added but its PTR exists, which is fine.
+- name: Add the A and PTR records
+  ansible.builtin.include_tasks: "run_ps/{{ dns_host_type }}.yml"
+  vars:
+    dns_ps_label: "records {{ batch | map(attribute='name') | join(', ') }}"
+    dns_ps_until_ok: false
+    # PowerShell rows: @('name','ip'),...
+    dns_rows: "{% for r in batch %}@('{{ r.name }}','{{ r.ip }}'){{ '' if loop.last else ',' }}{% endfor %}"
+    dns_ps: >-
+      $f = @(); foreach ($r in @({{ dns_rows }})) {
+      Remove-DnsServerResourceRecord -ZoneName {{ dns_zone }} -RRType A -Name $r[0] -Force -ErrorAction SilentlyContinue;
+      try { Add-DnsServerResourceRecordA -Name $r[0] -ZoneName {{ dns_zone }} -AllowUpdateAny -IPv4Address $r[1] -CreatePtr -TimeToLive 01:00:00 -ErrorAction Stop }
+      catch { if ($_.FullyQualifiedErrorId -notmatch 'WIN32 9715') { $f += $r[0] } } };
+      if ($f) { Write-Output ('not added: ' + ($f -join ', ')) }; exit $f.Count
+  loop: "{{ dns_records | batch(dns_records_per_call | int) | list }}"
+  loop_control:
+    loop_var: batch
+    label: "{{ batch | length }} records"
+
+# Every A record, and every PTR in the lab network, must resolve on the DC itself
+- name: Check that every name resolves
+  ansible.builtin.include_tasks: "run_ps/{{ dns_host_type }}.yml"
+  vars:
+    dns_ps_label: "name check"
+    dns_ps_until_ok: false
+    # PowerShell rows: @('name','ip','1' when the address is in the lab network, so its PTR is checked)
+    dns_check: "{% for r in dns_records %}@('{{ r.name }}','{{ r.ip }}','{{ '1' if r.ip | ansible.utils.ipaddr(dns_network) else '0' }}'){{ '' if loop.last else ',' }}{% endfor %}"
+    dns_ps: >-
+      $m = @(); foreach ($r in @({{ dns_check }})) {
+      $a = Resolve-DnsName -Name ($r[0] + '.{{ dns_zone }}') -Type A -Server 127.0.0.1 -DnsOnly -ErrorAction SilentlyContinue | Where-Object { $_.IPAddress -eq $r[1] };
+      if (-not $a) { $m += ($r[0] + ' (A)') };
+      if ($r[2] -eq '1') { $p = Resolve-DnsName -Name $r[1] -Type PTR -Server 127.0.0.1 -DnsOnly -ErrorAction SilentlyContinue; if (-not $p) { $m += ($r[1] + ' (PTR)') } } };
+      $m | Set-Content C:\Windows\Temp\labbuilder-dns.txt;
+      if ($m) { Write-Output ('missing: ' + ($m -join ', ')) }; exit $m.Count
+
+- name: DNS is set up on {{ dns_server }}
+  ansible.builtin.debug:
+    msg: "{{ dns_records | length }} names in {{ dns_zone }}, forward and reverse; all of them resolve on {{ dns_server }}."
+  when: dns_warnings | length == 0
+
+- name: DNS problems on {{ dns_server }} (not fatal; the lab goes on)
+  ansible.builtin.debug:
+    msg: "{{ ['WARNING: DNS on ' ~ dns_server ~ ' is incomplete. Missing names are listed in C:\\Windows\\Temp\\labbuilder-dns.txt on it.'] + dns_warnings }}"
+  when: dns_warnings | length > 0
