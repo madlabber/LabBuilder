@@ -94,6 +94,8 @@ all:
             - sudo dnf install -y epel-release
             - sudo dnf install -y remmina remmina-plugins-rdp remmina-plugins-vnc
             - sudo dnf install -y make
+            - curl -L -o /tmp/code.rpm 'https://code.visualstudio.com/sha/download?build=stable&os=linux-rpm-x64'
+            - sudo dnf install -y /tmp/code.rpm
             
       vars:
         distro: "alma"
