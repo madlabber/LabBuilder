@@ -7,7 +7,7 @@
 - name: Check if ISO exists locally at {{ playbook_dir }}/files/{{install_iso}}
   stat:
     path: '{{ playbook_dir }}/files/{{install_iso}}'
-  delegate_to: temp_host
+  delegate_to: localhost
   register: local_install_iso_exists
 
 - name: download install ISO

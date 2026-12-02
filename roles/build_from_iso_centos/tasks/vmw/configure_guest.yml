@@ -71,8 +71,8 @@
   ignore_errors: true
   loop:
     - "subscription-manager register --org {{ rhsm_orgid }} --activationkey {{ rhsm_activationkey }}"
-    - "subscription-manager repos --enable codeready-builder-for-rhel-8-x86_64-rpms"
-    - "yum install -y https://dl.fedoraproject.org/pub/epel/epel-release-latest-8.noarch.rpm"
+    - "subscription-manager repos --enable codeready-builder-for-rhel-{{ (version|string).split('.')[0] }}-x86_64-rpms"
+    - "yum install -y https://dl.fedoraproject.org/pub/epel/epel-release-latest-{{ (version|string).split('.')[0] }}.noarch.rpm"
   when: distro|lower == "rhel"
 
 - name: Install xRDP
