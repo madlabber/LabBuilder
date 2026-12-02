@@ -4,8 +4,18 @@
 dns_server: "{{ lab_domain_controller | default('') }}"   # inventory host of the DNS server
 dns_server_type: windows
 
+# Reached directly (WinRM) when it answers on dns_winrm_port; otherwise through the platform's guest
+# tools, which need dns_server to be a VM in this lab. A stage 2 lab's DNS server is the outer lab's
+# DC, not one of its own VMs, so without a dns_server it's lab_lan1_dns_ip. WinRM isn't tried when the
+# address is the lab gateway: pfSense DNS can't be managed yet.
+dns_server_address: "{{ (hostvars[dns_server] | default({})).ip_address | default('') if dns_server != '' else lab_lan1_dns_ip | default('') }}"
+dns_winrm_port: 5985
+dns_username: Administrator                                 # the lab's login by default; set these when the
+dns_password: "{{ lab_password }}"                          # DNS server is in another domain
+
 dns_zone: "{{ lab_domain_name }}"                           # forward zone for the A records
 dns_network: "{{ (lab_lan1_gateway ~ '/' ~ lab_lan1_netmask_cidr) | ansible.utils.ipaddr('network/prefix') }}"   # its reverse zone
+dns_reverse_zones: []                                       # more reverse zones, e.g. [ 192.168.10.0/24 ]
 dns_forwarder: "{{ lab_lan1_gateway }}"                     # outside lookups go to the lab gateway
 
 # Records: every host with an ip_address, each ONTAP cluster name (cluster_name ->

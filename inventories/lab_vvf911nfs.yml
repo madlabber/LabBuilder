@@ -23,6 +23,7 @@ all:
     lab_lan1_dns_ip:  "192.168.0.21"
     lab_domain_name:   "lab.test"
     lab_domain_controller: "{{ (groups['dc'] | default([])) | first | default('') }}"
+    dns_reverse_zones: [ 192.168.10.0/24 ]   # configure_dns: the VCF network, beside the lab network's zone
   children:
     pfsense:
       hosts:
@@ -68,31 +69,19 @@ all:
         dc01:
           version: "Server2022eval"
           ip_address: 192.168.0.21
+          # configure_dns adds A and PTR records for these, beside the inventory's own hosts and the
+          # ontap9 cluster (all lowercase for VCF Installer)
+          extra_dns_records:
+            - { name: svm-nfs,       ip: 192.168.0.95 }
+            - { name: vc01,          ip: 192.168.10.50 }
+            - { name: vcf-ops,       ip: 192.168.10.60 }
+            - { name: vcf-lic,       ip: 192.168.10.61 }
+            - { name: vcf-fleet,     ip: 192.168.10.62 }
+            - { name: vcf-instance,  ip: 192.168.10.63 }
+            - { name: vcf-runtime,   ip: 192.168.10.64 }
+            - { name: vcf-installer, ip: 192.168.10.65 }
           extra_commands:
             - |
-              # Create Reverse Lookup Zone (192.168.0.0/24)
-              Add-DnsServerPrimaryZone -NetworkID "192.168.0.0/24" -ReplicationScope "Domain" -ErrorAction SilentlyContinue
-              Add-DnsServerPrimaryZone -NetworkID "192.168.10.0/24" -ReplicationScope "Domain" -ErrorAction SilentlyContinue
-
-              # Pre-populate Forward (A) and Reverse (PTR) records (all lowercase for VCF Installer)
-              $records = @{
-                "esx01"         = "192.168.0.51"
-                "esx02"         = "192.168.0.52"
-                "ontap9"        = "192.168.0.90"
-                "ontap9-01"     = "192.168.0.91"
-                "svm-nfs"       = "192.168.0.95"
-                "vc01"          = "192.168.10.50"
-                "vcf-ops"       = "192.168.10.60"
-                "vcf-lic"       = "192.168.10.61"
-                "vcf-fleet"     = "192.168.10.62"
-                "vcf-instance"  = "192.168.10.63"
-                "vcf-runtime"   = "192.168.10.64"
-                "vcf-installer" = "192.168.10.65"
-              }
-              foreach ($hostName in $records.Keys) {
-                Add-DnsServerResourceRecordA -Name $hostName -ZoneName "lab.test" -IPv4Address $records[$hostName] -CreatePtr -AllowUpdateAny -ErrorAction SilentlyContinue
-              }
-
               # Enable NTP Server on dc01 (192.168.0.21)
               Set-ItemProperty -Path "HKLM:\SYSTEM\CurrentControlSet\Services\W32Time\TimeProviders\NtpServer" -Name "Enabled" -Value 1
               Set-ItemProperty -Path "HKLM:\SYSTEM\CurrentControlSet\Services\W32Time\Config" -Name "AnnounceFlags" -Value 5

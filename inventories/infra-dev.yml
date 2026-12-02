@@ -29,6 +29,12 @@ all:
         dc01:
           version: "Server2022eval"
           ip_address: "{{lab_lan1_prefix}}.21"
+          # configure_dns adds A and PTR records for these, beside the inventory's own hosts
+          extra_dns_records:
+            - { name: ansible,  ip: "{{lab_lan1_prefix}}.14" }
+            - { name: esx01,    ip: "{{lab_lan1_prefix}}.51" }
+            - { name: ontap,    ip: "{{lab_lan1_prefix}}.90" }
+            - { name: ontap-01, ip: "{{lab_lan1_prefix}}.91" }
           extra_files_urls:
             - https://dl.google.com/chrome/install/googlechromestandaloneenterprise64.msi
             - http://the.earth.li/~sgtatham/putty/0.83/w64/putty-64bit-0.83-installer.msi
@@ -37,18 +43,6 @@ all:
             - MsiExec.exe /i E:\files\googlechromestandaloneenterprise64.msi /qn
             # Install Putty
             - "MsiExec.exe /i E:\\files\\putty-64bit-0.83-installer.msi /qn"
-            # Pre-populate Forward (A) and Reverse (PTR) records
-            - |
-              $records = @{
-                "ansible"  = "{{lab_lan1_prefix}}.14"
-                "vc01"     = "{{lab_lan1_prefix}}.50"
-                "esx01"    = "{{lab_lan1_prefix}}.51"
-                "ontap"    = "{{lab_lan1_prefix}}.90"
-                "ontap-01" = "{{lab_lan1_prefix}}.91"
-              }
-              foreach ($hostName in $records.Keys) {
-                Add-DnsServerResourceRecordA -Name $hostName -ZoneName "lab.test" -IPv4Address $records[$hostName] -CreatePtr -AllowUpdateAny -ErrorAction SilentlyContinue
-              }
             # Enable NTP Server on dc01
             - |
               Set-ItemProperty -Path "HKLM:\SYSTEM\CurrentControlSet\Services\W32Time\TimeProviders\NtpServer" -Name "Enabled" -Value 1
