@@ -486,9 +486,15 @@
       - pve_address|default('') == ''
       - ovf_file|default('') != ''
 
+# Unified Manager on Linux: build_from_iso_centos makes the VM ("Server with GUI"), with the
+# installer zip on its kickstart ISO, then configure_aiqum runs NetApp's documented install and
+# adds the lab's ONTAP clusters, inside the VM through the guest tools (roles/configure_aiqum).
+# install_file is the el8 or el9 zip matching linux_version.
 - name: Build AIQUM on linux
   hosts: aiqum
   gather_facts: false
+  vars:
+    aiqum_zip: "{{ install_file if install_file is abs else playbook_dir ~ '/' ~ install_file }}"
   vars_files:
     - defaults/main.yml
     - "{{ mainvars }}"
@@ -496,6 +502,18 @@
   tasks:
     - include_vars: vars/rhsm_secrets.yml
       ignore_errors: true
+    - name: Check the Unified Manager installer zip ({{ install_file }})
+      ansible.builtin.stat:
+        path: "{{ aiqum_zip }}"
+        get_checksum: false
+      register: aiqum_zip_stat
+      delegate_to: localhost
+      when: install_file|default('') != ''
+    - name: Stop if the installer zip is missing
+      ansible.builtin.assert:
+        that: aiqum_zip_stat.stat.exists
+        fail_msg: "{{ install_file }} not found. Download it from the NetApp Support Site into files/."
+      when: install_file|default('') != ''
     - include_role:
         name: build_from_iso_centos
       vars:
@@ -513,48 +531,43 @@
         vm_datastore: "{{lab_vm_datastore}}"
         # vm_username: 'root'
         vm_password: '{{lab_password}}'
-        # AIQUM defaults:
+        # AIQUM defaults (NetApp: 12 GB RAM, 100 GB in /opt/netapp/data, 50 GB in /):
         distro: "{{linux_distro | default('rocky') }}"
         version: "{{linux_version | default('9.4') }}"
         vm_memory_mb: 16384
         vm_num_cpus: 4
         vm_disk_gb: 200
         install_xrdp: true
-        extra_files:
-          - "{{ install_file | default('') }}"
-        extra_commands:
-          # copy the install from the cdrom
-          - "mkdir /mnt/cdrom"
-          - "mount /dev/sr1 /mnt/cdrom"
-          - "cp /mnt/cdrom/files/* /home/admin/"
-          - "umount /mnt/cdrom"
-          - "rm -rf /mnt/cdrom"
-          - unzip /home/admin/ActiveIQUnifiedManager-*.zip -d /home/admin
-          - dnf install -y epel-release
-          - wget  http://repo.mysql.com/yum/mysql-8.4-community/el/8/x86_64/mysql84-community-release-el8-1.noarch.rpm
-          - dnf install -y mysql84-community-release-el8-1.noarch.rpm
-          - /home/admin/pre_install_check.sh
-          - "dnf install -y /home/admin/*.rpm"
-          # HTTP which redirects to 443
-          - firewall-cmd --permanent --add-port=80/tcp
-          # HTTPS for Web UI
-          - firewall-cmd --permanent --add-port=443/tcp
-          # Maintenance over ssh/sftp
-          - firewall-cmd --permanent --add-port=22/tcp
-          # MySQL connectivity for WFA
-          - firewall-cmd --permanent --add-port=3306/tcp
-          # Syslog for EMS messages
-          - firewall-cmd --permanent --add-port=514/tcp
-          # REST API
-          - firewall-cmd --permanent --add-port=9443/tcp
-          # AMQP QPID Broker
-          - firewall-cmd --permanent --add-port=56072/tcp
-          # AMQP QPID Broker WebSocket
-          - firewall-cmd --permanent --add-port=56080/tcp
-          - firewall-cmd --permanent --add-port=56443/tcp
-          - firewall-cmd --reload
-      when: 
+        # the installer zip goes in on the kickstart ISO, which stays attached (configure_aiqum)
+        extra_files: ["{{ aiqum_zip }}"]
+      when:
         - install_file|default('') != ''
+
+    # build_from_iso_centos leaves its copy of the extra files and the kickstart ISO in
+    # files/<vm name>/; with the zip that's twice its size
+    - name: Remove the build's copy of the installer zip and ISO
+      ansible.builtin.file:
+        path: "{{ playbook_dir }}/files/{{ lab_prefix | default('') }}{{ inventory_hostname }}"
+        state: absent
+      delegate_to: localhost
+      when: install_file|default('') != ''
+
+    - include_role:
+        name: configure_aiqum
+      vars:
+        # every simulator with a cluster management address (one per cluster; an HA partner
+        # has none), unless it sets cluster_setup: false
+        aiqum_clusters: >-
+          {%- set found = [] -%}
+          {%- for h in groups['vsims'] | default([]) -%}
+          {%- if hostvars[h].cluster_mgmt_ip is defined and hostvars[h].cluster_setup | default(true) -%}
+          {%- set _ = found.append({'address': hostvars[h].cluster_mgmt_ip}) -%}
+          {%- endif -%}
+          {%- endfor -%}
+          {{ found }}
+      when:
+        - install_file|default('') != ''
+        - state | default('present') != 'absent'
 
 - name: Deploy OVF files
   hosts: ovf

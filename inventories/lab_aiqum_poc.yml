@@ -1,0 +1,82 @@
+# Active IQ Unified Manager POC: AIQUM on Linux monitoring two single-node ONTAP 9.16.1
+# simulator clusters, behind a pfSense gateway, with a domain controller for DNS.
+# Tested on Proxmox and on a standalone ESXi host; nothing here is platform-specific.
+#
+# The gateway forwards only RDP (<wan>:3389) to dc01, which has Chrome and PuTTY. From there:
+#   https://aiqum/       Unified Manager (umadmin / the lab password)
+#   https://cluster1/    System Manager on cluster1 (and cluster2)
+all:
+  hosts:
+  vars:
+    lab_name: lab_aiqum_poc
+    lab_prefix: "{{ lab_name }}_"
+    lab_vm_datastore: "{{ lab_name }}"
+    lab_wan_portgroup: "{{ vm_network }}"
+    lab_lan1_portgroup: "{{ lab_name }}_net1"
+    lab_lan1_netmask_cidr: "24"
+    lab_lan1_netmask: "255.255.255.0"
+    lab_lan1_gateway: "192.168.0.1"
+    lab_lan1_dns_ip: "192.168.0.21"
+    lab_domain_name: "lab.test"
+    lab_domain_controller: "dc01"
+  children:
+    pfsense:
+      hosts:
+        gateway:
+          ip_address: 192.168.0.1
+          boot_timer: 180    # pfSense on Proxmox took over 90 s to reach its menu (zpool trim)
+          interfaces:
+            wan: "{{lab_wan_portgroup}}"
+            lan: "{{lab_lan1_portgroup}}"
+          lan:
+            address:      192.168.0.1
+            netmask_cidr: 24
+            domain:       "{{lab_domain_name}}"
+            dns_server:   192.168.0.21
+            dhcp_start:   192.168.0.150
+            dhcp_end:     192.168.0.200
+          rdp_jumphost: ""
+          nat_rules:
+            - name: "RDP to dc01"
+              external_port: "3389"
+              internal_port: "3389"
+              protocol: "tcp"
+              target_ip: 192.168.0.21
+
+    dc:
+      hosts:
+        dc01:
+          version: "Server2019eval"
+          ip_address: 192.168.0.21
+          extra_files_urls:
+            - https://dl.google.com/chrome/install/googlechromestandaloneenterprise64.msi
+            - http://the.earth.li/~sgtatham/putty/0.83/w64/putty-64bit-0.83-installer.msi
+          extra_commands:
+            - MsiExec.exe /i E:\files\putty-64bit-0.83-installer.msi /qn
+            - MsiExec.exe /i E:\files\googlechromestandaloneenterprise64.msi /qn
+
+    aiqum:
+      hosts:
+        aiqum:
+          ip_address: 192.168.0.28
+          linux_distro: "rocky"
+          linux_version: "9.4"
+          # the el8 or el9 zip from the NetApp Support Site matching linux_version (9.18P3-el9 on Rocky 9.6 also works)
+          install_file: files/ActiveIQUnifiedManager-9.16P2-el9.zip
+
+    vsims:
+      hosts:
+        cluster1-01:
+          ip_address: 192.168.0.71
+          sys_serial_number: "4082368-50-7"
+          cluster_setup: true
+          cluster_name: cluster1
+          cluster_mgmt_ip: 192.168.0.70
+        cluster2-01:
+          ip_address: 192.168.0.81
+          sys_serial_number: "4034389-06-2"
+          cluster_setup: true
+          cluster_name: cluster2
+          cluster_mgmt_ip: 192.168.0.80
+      vars:
+        ovf_version: "9.16.1"

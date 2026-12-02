@@ -1,0 +1,121 @@
+---
+# Installs Active IQ Unified Manager on a Red Hat-family VM (built by build_from_iso_centos) and
+# adds the lab's ONTAP clusters. Everything runs inside the VM through the platform's guest tools
+# (tasks/<vmw|pve>/run.yml), like LabBuilder's other roles, so the lab gateway needs no NAT rule
+# for it. The installer zip comes in on the VM's kickstart ISO (main.yml passes it to
+# build_from_iso_centos as an extra file). files/install.sh follows NetApp's documented Linux
+# install: EPEL and the MySQL repository for the VM's major version (8.0 for 9.14, 8.4 for 9.16
+# and later), 7-Zip when the zip ships install7zip.sh (9.18 and later), umadmin made beforehand,
+# pre_install_check.sh, then yum install. Every step must succeed. Reruns skip the install when
+# Unified Manager is already installed.
+- name: Pick the host type
+  ansible.builtin.set_fact:
+    aiqum_host_type: "{{ 'pve' if pve_address | default('') != '' else 'vmw' }}"
+
+# Standalone ESXi (no vCenter): use the host's login and its built-in datacenter, the same
+# mapping the Linux, Windows and Nutanix roles use. With a vCenter this does nothing.
+- name: Map ESXi login variables
+  ansible.builtin.set_fact:
+    vcenter_address: "{{ esxi_address }}"
+    vcenter_username: "{{ esxi_username }}"
+    vcenter_password: "{{ esxi_password }}"
+    vcenter_datacenter: "ha-datacenter"
+  when:
+    - aiqum_host_type == 'vmw'
+    - vcenter_address | default('') == ''
+  no_log: true
+
+- name: Check the installer zip name ({{ aiqum_install_file }})
+  ansible.builtin.assert:
+    that: aiqum_install_file | basename is match('^ActiveIQUnifiedManager-.+-el[0-9]+\.zip$')
+    fail_msg: "install_file must be the Linux installer zip from the NetApp Support Site, e.g. files/ActiveIQUnifiedManager-9.18P3-el9.zip"
+
+- name: Read the version from the zip name
+  ansible.builtin.set_fact:
+    aiqum_version: "{{ aiqum_install_file | basename | regex_replace('^ActiveIQUnifiedManager-(.+)-el[0-9]+\\.zip$', '\\1') }}"
+    aiqum_zip_el: "{{ aiqum_install_file | basename | regex_replace('^ActiveIQUnifiedManager-.+-el([0-9]+)\\.zip$', '\\1') }}"
+
+- name: Find the VM on Proxmox
+  when: aiqum_host_type == 'pve'
+  block:
+    - name: Add the Proxmox host to the inventory
+      ansible.builtin.add_host:
+        hostname: temp_host
+        group: "temp_hosts"
+        ansible_host: '{{ pve_address }}'
+        ansible_user: '{{ pve_username }}'
+        ansible_ssh_common_args: '-o UserKnownHostsFile=/dev/null -o StrictHostKeyChecking=no'
+      no_log: true
+
+    - name: List the VMs on Proxmox
+      ansible.builtin.command: pvesh get /cluster/resources --type vm --output-format json
+      delegate_to: temp_host
+      register: aiqum_pve_vms
+      changed_when: false
+
+    - name: Keep the VM's ID
+      ansible.builtin.set_fact:
+        aiqum_vmid: "{{ aiqum_pve_vms.stdout | from_json | selectattr('name', 'eq', aiqum_vm_name | replace('_', '-')) | map(attribute='vmid') | first }}"
+
+- name: Install Unified Manager {{ aiqum_version }} (15 to 30 minutes)
+  ansible.builtin.include_tasks: "{{ aiqum_host_type }}/run.yml"
+  vars:
+    aiqum_cmd_label: "Install Unified Manager {{ aiqum_version }}"
+    aiqum_cmd_timeout: "{{ aiqum_install_timeout }}"
+    aiqum_cmd_log: /var/log/labbuilder-aiqum-install.log
+    aiqum_cmd: |
+      echo {{ lookup('ansible.builtin.file', 'install.sh') | b64encode }} | base64 -d > /root/labbuilder-aiqum-install.sh
+      export AIQUM_ZIP={{ aiqum_install_file | basename | quote }} AIQUM_ZIP_EL={{ aiqum_zip_el }}
+      export AIQUM_MYSQL={{ '8.0' if aiqum_version is version('9.16', '<') else '8.4' }} AIQUM_STAGE={{ aiqum_stage_dir | quote }}
+      export AIQUM_UMADMIN_HASH={{ aiqum_umadmin_password | password_hash('sha512') | quote }}
+      bash /root/labbuilder-aiqum-install.sh > /var/log/labbuilder-aiqum-install.log 2>&1; rc=$?
+      tail -n 40 /var/log/labbuilder-aiqum-install.log; exit $rc
+
+- name: Stop if the install failed
+  ansible.builtin.fail:
+    msg: "{{ ['Unified Manager install failed (exit ' ~ aiqum_rc ~ '). The end of /var/log/labbuilder-aiqum-install.log on the VM:'] + aiqum_out.splitlines() }}"
+  when: aiqum_rc | int != 0
+
+- name: Show the install result
+  ansible.builtin.debug:
+    msg: "{{ aiqum_out.splitlines()[-3:] }}"
+
+- name: Add the ONTAP clusters
+  when: aiqum_clusters | length > 0
+  block:
+    - name: Add the ONTAP clusters to Unified Manager
+      ansible.builtin.include_tasks: "{{ aiqum_host_type }}/run.yml"
+      vars:
+        aiqum_cmd_label: "Add {{ aiqum_clusters | map(attribute='address') | join(', ') }}"
+        aiqum_cmd_timeout: "{{ (aiqum_api_wait_minutes | int) * 60 + (aiqum_clusters | length) * 1200 }}"   # API wait, then up to 3 tries of 6 min each
+        aiqum_cmd_log: /var/log/labbuilder-aiqum-clusters.log
+        aiqum_clusters_full: >-
+          {%- set out = [] -%}
+          {%- for c in aiqum_clusters -%}
+          {%- set _ = out.append({'address': c.address, 'username': c.username | default('admin'), 'password': c.password | default(lab_password)}) -%}
+          {%- endfor -%}
+          {{ out }}
+        aiqum_cmd: |
+          echo {{ lookup('ansible.builtin.file', 'add_clusters.py') | b64encode }} | base64 -d > /root/labbuilder-aiqum-clusters.py
+          export AIQUM_UMADMIN_PASSWORD={{ aiqum_umadmin_password | quote }}
+          export AIQUM_CLUSTERS={{ aiqum_clusters_full | to_json | quote }}
+          export AIQUM_DNS_DOMAIN={{ lab_domain_name | quote }} AIQUM_DNS_SERVER={{ lab_lan1_dns_ip | quote }}
+          export AIQUM_API_WAIT_MINUTES={{ aiqum_api_wait_minutes }}
+          py=$(command -v python3 || echo /usr/libexec/platform-python)
+          $py /root/labbuilder-aiqum-clusters.py > /var/log/labbuilder-aiqum-clusters.log 2>&1; rc=$?
+          tail -n 40 /var/log/labbuilder-aiqum-clusters.log; exit $rc
+
+    - name: Stop if a cluster wasn't added
+      ansible.builtin.fail:
+        msg: "{{ ['Adding the clusters failed (exit ' ~ aiqum_rc ~ '). The end of /var/log/labbuilder-aiqum-clusters.log on the VM:'] + aiqum_out.splitlines() }}"
+      when: aiqum_rc | int != 0
+
+    - name: Show each cluster
+      ansible.builtin.debug:
+        msg: "{{ aiqum_out.splitlines() }}"
+
+- name: Unified Manager is ready
+  ansible.builtin.debug:
+    msg:
+      - "Unified Manager {{ aiqum_version }}: https://{{ ip_address }}/ from inside the lab (the lab desktop or DC)"
+      - "Sign in as umadmin with the lab password"

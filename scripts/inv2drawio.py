@@ -426,12 +426,16 @@ def generate_diagram(yaml_path: Path, out_dir: Path, icons_dir: Path):
             else:
                 disp = hname
                 t_icon = "ova"
+            b_icon = "ova"
+            if grp_name == "aiqum" and merged.get("install_file"):
+                # AIQUM on Linux (roles/configure_aiqum): the OS icon, as for other Linux VMs
+                b_icon = resolve_linux_icon(merged.get("linux_distro", "rocky"), ICON_FILES, icons_dir)
             top_nodes.append({
                 "role": "appliance",
                 "name": disp,
                 "ip": str(hvars.get("ip_address", "")),
                 "top_icon": t_icon,
-                "bot_icon": "ova",
+                "bot_icon": b_icon,
                 "is_ova": is_ova,
                 "lans": detect_connected_lans(hvars, gvars, total_lans),
             })
