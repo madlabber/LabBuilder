@@ -1,0 +1,118 @@
+---
+- name: "Install Requirements"
+  hosts: localhost
+  gather_facts: true
+  vars:
+    project_root: "{{ (playbook_dir + '/..') | realpath }}"
+    sys_packages:
+      dnf:
+        - curl
+        - xorg-x11-server-Xvfb
+        - mtools
+        - qemu-img
+        - xorriso
+        - binutils
+      yum:
+        - curl
+        - xorg-x11-server-Xvfb
+        - mtools
+        - qemu-img
+        - xorriso
+        - binutils
+      apt:
+        - curl
+        - xvfb
+        - mtools
+        - qemu-utils
+        - xorriso
+        - binutils
+
+  tasks:
+    - name: Install required OS packages via native package manager CLI
+      ansible.builtin.command:
+        argv: "{{ [ansible_facts['pkg_mgr'], 'install', '-y'] + sys_packages[ansible_facts['pkg_mgr']] }}"
+      become: true
+      register: pkg_install
+      changed_when: >-
+        'Nothing to do.' not in pkg_install.stdout and
+        '0 upgraded, 0 newly installed' not in pkg_install.stdout
+      when: ansible_facts['pkg_mgr'] in sys_packages
+
+    - name: Install local Python dependencies on control node
+      ansible.builtin.pip:
+        name: "{{ project_root }}"
+        editable: true
+      delegate_to: localhost
+
+    - name: Install community.general
+      ansible.builtin.command:
+        cmd: ansible-galaxy collection install community.general
+
+    - name: Install remaining collections
+      ansible.builtin.command:
+        cmd: "ansible-galaxy install -r {{ project_root }}/requirements.yml"
+
+    - name: Fetch latest draw.io Desktop release metadata
+      ansible.builtin.uri:
+        url: "https://{{ 'api.github' ~ '.com' }}/repos/jgraph/drawio-desktop/releases/latest"
+        return_content: true
+        headers:
+          Accept: application/vnd.github+json
+      register: drawio_release
+      when: ansible_facts['pkg_mgr'] in ["dnf", "yum"]
+
+    - name: Install draw.io Desktop x86_64 RPM
+      ansible.builtin.command:
+        argv:
+          - dnf
+          - install
+          - -y
+          - >-
+            {{
+              drawio_release.json.assets
+              | selectattr('name', 'match', '^drawio-x86_64-.*\.rpm$')
+              | map(attribute='browser_download_url')
+              | first
+            }}
+      register: drawio_install
+      changed_when: "'Nothing to do.' not in drawio_install.stdout"
+      become: true
+      when: ansible_facts['pkg_mgr'] in ["dnf", "yum"]
+
+    # Patch default 10s socket timeout in vmware_deploy_ovf to prevent large OVA upload timeouts
+    - name: Locate community.vmware vmware_deploy_ovf module
+      ansible.builtin.shell: |
+        set -o pipefail
+        ansible-doc -t module -F community.vmware |
+          awk '$1 == "community.vmware.vmware_deploy_ovf" { print $2 }'
+      args:
+        executable: /bin/bash
+      register: deploy_ovf_module_path
+      changed_when: false
+      failed_when:
+        - deploy_ovf_module_path.rc != 0
+        - deploy_ovf_module_path.stdout | trim == ''
+      delegate_to: localhost
+
+    - name: Ensure local playbook library directory exists
+      ansible.builtin.file:
+        path: "{{ project_root }}/library"
+        state: directory
+        mode: "0755"
+      delegate_to: localhost
+
+    - name: Copy vmware_deploy_ovf.py to local library directory
+      ansible.builtin.copy:
+        src: "{{ deploy_ovf_module_path.stdout | trim }}"
+        dest: "{{ project_root }}/library/vmware_deploy_ovf.py"
+        remote_src: true
+        force: false
+        mode: "0644"
+      delegate_to: localhost
+
+    - name: Ensure open_url in local vmware_deploy_ovf.py uses a 1800s socket timeout
+      ansible.builtin.replace:
+        path: "{{ project_root }}/library/vmware_deploy_ovf.py"
+        regexp: '(open_url\([^,\n]+,\s*)(?![^)]*timeout=)'
+        replace: '\1timeout=1800, '
+      delegate_to: localhost

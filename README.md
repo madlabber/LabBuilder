@@ -17,14 +17,13 @@ There are two ways to use this library:
    ```
 There are numerous example lab blueprints in the inventories folder.
 
-
 # requirements
 ansible 2.14+
 ansible-galaxy collections: 
 - See requirements.yml
 
 python libraries:
-- See requirements.txt
+- See pyproject.toml
 
 Additional packages:
 - mtools
@@ -39,7 +38,7 @@ Supported Hypervisors:
 
 # Usage 
 --------
-## Using make
+## Using make 
 1. Install ansible, then make install:
     ``` 
     make install 
@@ -99,7 +98,7 @@ make graph lab_test
 ## Using ansible-playbook
 1. Install ansible, then execute the install-requirements.yml playbook:
     ``` 
-    ansible-playbook install-requirements.yml -K
+    ansible-playbook playbooks/install.yml -K
     ```
 2. Configure your virtualization hosting environment variables in the main vars file:
     ```
@@ -111,7 +110,7 @@ make graph lab_test
 
 5. Run the prep.yml playbook to provision any required networking and storage defined in the blueprint
     ```
-    ansible-playbook prep.yml -i inventories/lab_template.yml
+    ansible-playbook playbooks/prep.yml -i inventories/lab_template.yml
     ```
 6. Run the main.yml playbook to build the lab environment as defined in the blueprint
     ```

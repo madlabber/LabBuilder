@@ -26,7 +26,6 @@
     vm_shell: '/usr/bin/sh'
     vm_shell_args: " -c \"[ $(cat /etc/selinux/config | grep ^SELINUX=) == SELINUX=disabled ]\""
     wait_for_process: true
-  delegate_to: localhost  
   register: checkselinux
   delegate_to: localhost 
   ignore_errors: true 
@@ -55,7 +54,7 @@
       hostname: '{{ vcenter_address }}'
       username: '{{ vcenter_username }}'
       password: '{{ vcenter_password }}'   
-      validate_certs: no  
+      validate_certs: false 
       name: '{{ vm_name }}'
       state: reboot-guest
       datacenter: "{{ vcenter_datacenter | default('ha-datacenter') }}"
@@ -71,7 +70,7 @@
       hostname: '{{ vcenter_address }}'
       username: '{{ vcenter_username }}'
       password: '{{ vcenter_password }}'    
-      validate_certs: no 
+      validate_certs: false
       name: '{{ vm_name }}'
     delegate_to: localhost
     retries: 3
@@ -91,7 +90,7 @@
     hostname: '{{ vcenter_address }}'
     username: '{{ vcenter_username }}'
     password: '{{ vcenter_password }}'   
-    validate_certs: no 
+    validate_certs: false
     vm_username: "{{vm_username}}"
     vm_password: '{{ vm_password }}'
     vm_id: '{{ vm_name }}'

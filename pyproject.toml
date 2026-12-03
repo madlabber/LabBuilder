@@ -1,0 +1,27 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "labbuilder"
+version = "0.1.0"
+description = "Ansible playbooks and roles to build and configure virtualized lab environments"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "ansible-core>=2.17",
+    "pycdlib",
+    "paramiko",
+    "pywinrm",
+    "pyvmomi",
+    "netapp-lib",
+    "jmespath",
+    "proxmoxer",
+    "passlib",
+    "bcrypt<4.0.1",
+    "netaddr",
+]
+
+[tool.setuptools]
+py-modules = []
+

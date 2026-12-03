@@ -2,12 +2,23 @@
 ## This configuration file defines the virtualization environment
 ## which will host lab VMs constructed by labbuilder.
 ## ==============================================================
+## 
+## NOTE: Secrets can be moved to secrets.yml and encrypted with ansible-vault for security.  
+## If you do this, make sure to update the ansible.cfg file to point to the vault password file.
+
+## This password will be used for all lab VMs unless overridden in the inventory file
+## -------------------------------------------------
+default_lab_password: P@ssw0rd
+
+## Red Hat subscription credentials are required to register RHEL VMs during provisioning.
+#rhsm_orgid: 1234567
+#rhsm_activationkey: rhel-activation-key
 
 ## For vCenter managed VMware environments complete this section
 ## ---------------------------------------------------------------
 vcenter_address: vc1.lab.madlabber.com
 vcenter_username: administrator@vsphere.local
-vcenter_password: P@ssw0rd   # you may want to hide this in a vault or encrypted file
+vcenter_password: P@ssw0rd
 vcenter_datacenter: 'Datacenter'
 vcenter_cluster: "Cluster"
 cluster_hosts:
@@ -21,7 +32,7 @@ cluster_hosts:
 esxi_hostname: "esx48.lab.madlabber.com"
 esxi_address: 192.168.123.48
 esxi_username: root
-esxi_password: P@ssw0rd   # you may want to hide this in a vault or encrypted file
+esxi_password: P@ssw0rd
 
 ## Default datastore for new VMs
 vm_datastore: "datastore1"
@@ -83,6 +94,7 @@ vlan_count: 1000
 ## -------------------------------------------------
 ## ONTAP vars required to build lab datastores
 ontap_address: "192.168.123.10"
+ontap_username: "admin"
 ontap_password: "P@ssw0rd"
 ontap_svm_name: "svm33"
 ontap_svm_address: "192.168.122.33"
@@ -90,3 +102,4 @@ ontap_svm_lif: "svm33_nfs_33"
 ontap_vol_labs: "Labs"
 ontap_vol_size_gb: 500
 ontap_aggregate: "ots10_01_SSD_1"
+
