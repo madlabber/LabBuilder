@@ -10,7 +10,7 @@ configure:
 	@mkdir -p vars; \
 	NAME="$${config:-main}"; \
 	if [ ! -f vars/$$NAME.yml ]; then \
-		cp vars/main-example.yml vars/$$NAME.yml; \
+		cp vars/main.yml.example vars/$$NAME.yml; \
 	fi; \
 	nano vars/$$NAME.yml
 

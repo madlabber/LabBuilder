@@ -6,7 +6,7 @@
   gather_facts: false
   vars_files:
     - defaults/main.yml
-    - "{{ mainvars }}"
+    - "{{ lookup('ansible.builtin.first_found', [mainvars, 'vars/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/vars/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml']) }}"
   tasks:
     - name: Map the lab networks to the lab bridge
       ansible.builtin.include_tasks: tasks/pve_lab_networks.yml
@@ -32,7 +32,7 @@
   gather_facts: false
   vars_files:
     - defaults/main.yml
-    - "{{ mainvars }}"
+    - "{{ lookup('ansible.builtin.first_found', [mainvars, 'vars/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/vars/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml']) }}"
     - "{{ credentials }}"
   roles:
     - role: build_from_iso_pfsense
@@ -54,7 +54,7 @@
   gather_facts: false
   vars_files:
     - defaults/main.yml
-    - "{{ mainvars }}"
+    - "{{ lookup('ansible.builtin.first_found', [mainvars, 'vars/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/vars/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml']) }}"
     - "{{ credentials }}"
   roles:
     - role: build_from_iso_windows
@@ -79,7 +79,7 @@
   gather_facts: false
   vars_files:
     - defaults/main.yml
-    - "{{ mainvars }}"
+    - "{{ lookup('ansible.builtin.first_found', [mainvars, 'vars/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/vars/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml']) }}"
     - "{{ credentials }}"
   tasks:
     - include_role:
@@ -93,7 +93,7 @@
   gather_facts: false
   vars_files:
     - defaults/main.yml
-    - "{{ mainvars }}"
+    - "{{ lookup('ansible.builtin.first_found', [mainvars, 'vars/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/vars/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml']) }}"
     - "{{ credentials }}"
   roles:
     - role: build_from_iso_nutanix
@@ -111,7 +111,7 @@
   gather_facts: false
   vars_files:
     - defaults/main.yml
-    - "{{ mainvars }}"
+    - "{{ lookup('ansible.builtin.first_found', [mainvars, 'vars/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/vars/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml']) }}"
     - "{{ credentials }}"
   tasks:
     - include_role:
@@ -135,7 +135,7 @@
   gather_facts: false
   vars_files:
     - defaults/main.yml
-    - "{{ mainvars }}"
+    - "{{ lookup('ansible.builtin.first_found', [mainvars, 'vars/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/vars/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml']) }}"
     - "{{ credentials }}"
   roles:
     - role: build_from_iso_windows
@@ -158,7 +158,7 @@
   gather_facts: false
   vars_files:
     - defaults/main.yml
-    - "{{ mainvars }}"
+    - "{{ lookup('ansible.builtin.first_found', [mainvars, 'vars/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/vars/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml']) }}"
     - "{{ credentials }}"
   roles:
     - role: deploy_ovf_vcenter
@@ -184,7 +184,7 @@
   gather_facts: false
   vars_files:
     - defaults/main.yml
-    - "{{ mainvars }}"
+    - "{{ lookup('ansible.builtin.first_found', [mainvars, 'vars/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/vars/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml']) }}"
     - "{{ credentials }}"
   tasks:
     - include_role:
@@ -211,7 +211,7 @@
   gather_facts: false
   vars_files:
     - defaults/main.yml
-    - "{{ mainvars }}"
+    - "{{ lookup('ansible.builtin.first_found', [mainvars, 'vars/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/vars/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml']) }}"
     - "{{ credentials }}"
   roles:
     - role: build_from_iso_hvm
@@ -234,7 +234,7 @@
   gather_facts: false
   vars_files:
     - defaults/main.yml
-    - "{{ mainvars }}"
+    - "{{ lookup('ansible.builtin.first_found', [mainvars, 'vars/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/vars/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml']) }}"
     - "{{ credentials }}"
   roles:
     - role: deploy_ovf_esxi
@@ -261,7 +261,7 @@
   gather_facts: false
   vars_files:
     - defaults/main.yml
-    - "{{ mainvars }}"
+    - "{{ lookup('ansible.builtin.first_found', [mainvars, 'vars/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/vars/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml']) }}"
     - "{{ credentials }}"
   tasks:
     - include_vars: vars/rhsm_secrets.yml
@@ -288,7 +288,7 @@
   gather_facts: false
   vars_files:
     - defaults/main.yml
-    - "{{ mainvars }}"
+    - "{{ lookup('ansible.builtin.first_found', [mainvars, 'vars/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/vars/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml']) }}"
     - "{{ credentials }}"
   roles:
     - role: build_from_iso_ubuntu
@@ -312,7 +312,7 @@
   gather_facts: false
   vars_files:
     - defaults/main.yml
-    - "{{ mainvars }}"
+    - "{{ lookup('ansible.builtin.first_found', [mainvars, 'vars/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/vars/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml']) }}"
     - "{{ credentials }}"
   roles:
     - role: build_from_iso_proxmox
@@ -335,7 +335,7 @@
   gather_facts: false
   vars_files:
     - defaults/main.yml
-    - "{{ mainvars }}"
+    - "{{ lookup('ansible.builtin.first_found', [mainvars, 'vars/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/vars/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml']) }}"
     - "{{ credentials }}"
   roles:
     - role: build_from_iso_xcpng
@@ -359,7 +359,7 @@
   gather_facts: false
   vars_files:
     - defaults/main.yml
-    - "{{ mainvars }}"
+    - "{{ lookup('ansible.builtin.first_found', [mainvars, 'vars/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/vars/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml']) }}"
     - "{{ credentials }}"
   tasks:
     - set_fact:
@@ -395,7 +395,7 @@
   gather_facts: false
   vars_files:
     - defaults/main.yml
-    - "{{ mainvars }}"
+    - "{{ lookup('ansible.builtin.first_found', [mainvars, 'vars/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/vars/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml']) }}"
     - "{{ credentials }}"
   tasks:
     - set_fact:
@@ -428,7 +428,7 @@
   gather_facts: false
   vars_files:
     - defaults/main.yml
-    - "{{ mainvars }}"
+    - "{{ lookup('ansible.builtin.first_found', [mainvars, 'vars/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/vars/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml']) }}"
     - "{{ credentials }}"
   roles:
     - role: deploy_ovf_ontapselecteval
@@ -458,14 +458,15 @@
         grid_network_gateway:  "{{lab_lan1_gateway}}"
   vars_files:
     - defaults/main.yml
-    - "{{ mainvars }}"
+    - "{{ lookup('ansible.builtin.first_found', [mainvars, 'vars/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/vars/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml']) }}"
     - "{{ credentials }}"
 - name: Build AIQUM from OVA
   hosts: aiqum
   gather_facts: false
   vars_files:
     - defaults/main.yml
-    - "{{ mainvars }}"
+    - "{{ lookup('ansible.builtin.first_found', [mainvars, 'vars/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/vars/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml']) }}"
+    - "{{ credentials }}"
   tasks:
   - include_role:
       name: deploy_ovf_aiqum
@@ -497,7 +498,7 @@
     aiqum_zip: "{{ install_file if install_file is abs else playbook_dir ~ '/' ~ install_file }}"
   vars_files:
     - defaults/main.yml
-    - "{{ mainvars }}"
+    - "{{ lookup('ansible.builtin.first_found', [mainvars, 'vars/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/vars/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml']) }}"
     - "{{ credentials }}"
   tasks:
     - include_vars: vars/rhsm_secrets.yml
@@ -574,7 +575,7 @@
   gather_facts: false
   vars_files:
     - defaults/main.yml
-    - "{{ mainvars }}"
+    - "{{ lookup('ansible.builtin.first_found', [mainvars, 'vars/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/vars/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml']) }}"
     - "{{ credentials }}"
   tasks:
   # Standalone ESXi (no vCenter): use the host's login and its built-in datacenter,
@@ -621,7 +622,7 @@
   gather_facts: false
   vars_files:
     - defaults/main.yml
-    - "{{ mainvars }}"
+    - "{{ lookup('ansible.builtin.first_found', [mainvars, 'vars/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/vars/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml']) }}"
     - "{{ credentials }}"
   tasks:
     - include_role:
@@ -636,7 +637,7 @@
   gather_facts: false
   vars_files:
     - defaults/main.yml
-    - "{{ mainvars }}"
+    - "{{ lookup('ansible.builtin.first_found', [mainvars, 'vars/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/vars/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml']) }}"
     - "{{ credentials }}"
   tasks:
     - include_role:
@@ -652,7 +653,7 @@
   gather_facts: false
   vars_files:
     - defaults/main.yml
-    - "{{ mainvars }}"
+    - "{{ lookup('ansible.builtin.first_found', [mainvars, 'vars/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/vars/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml']) }}"
     - "{{ credentials }}"
   tasks:
     - include_role:
@@ -669,7 +670,7 @@
   gather_facts: false
   vars_files:
     - defaults/main.yml
-    - "{{ mainvars }}"
+    - "{{ lookup('ansible.builtin.first_found', [mainvars, 'vars/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/vars/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml']) }}"
     - "{{ credentials }}"
   tasks:
     - include_role:
