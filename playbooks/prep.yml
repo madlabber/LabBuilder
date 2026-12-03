@@ -36,7 +36,7 @@
       host_type: "pve"
       pve_vm_datastore: "{{ pve_datastores[vm_datastore]|default(lab_vm_datastore) }}"
     when:
-      - pve_address|default('') != ''    
+      - pve_address|default('') != ''
 
   - debug:
       msg:
@@ -67,7 +67,7 @@
       ansible_user: '{{ pve_username }}'
       ansible_password: '{{ pve_password }}'
       ansible_ssh_common_args: '-o UserKnownHostsFile=/dev/null -o StrictHostKeyChecking=no'
-    when: 
+    when:
       - host_type == 'pve'
 
   - name: Set ESXi host targets
@@ -309,7 +309,7 @@
   #     portgroup: "{{ lab_lan2_portgroup }}"
   #     vlan_id: "{{ unused_vlans[1] }}"
   #   delegate_to: localhost
-  #   when: 
+  #   when:
   #    - host_type == 'vmw'
   #    - lab_lan2_portgroup|default('') != ""
 
@@ -329,7 +329,7 @@
       password: "{{ ontap_password }}"
       https: true
       validate_certs: false
-    when: 
+    when:
       - ontap_address|default('') != ""
 
   - name: Mount NFS labs datastore to ESXi
@@ -338,16 +338,16 @@
       username: "{{ esxi_username|default('root') }}"
       password: '{{ esxi_password|default(vcenter_password) }}'
       esxi_hostname: '{{ esxi_hostname }}'
-      validate_certs: no
+      validate_certs: false
       datastore_name: "{{ lab_vm_datastore }}"
       datastore_type: 'nfs'
       nfs_server: '{{ ontap_svm_address }}'
       nfs_path: "/{{ ontap_vol_labs }}/{{ lab_vm_datastore }}"
-      nfs_ro: no
+      nfs_ro: false
       state: present
     delegate_to: localhost
     with_items: "{{cluster_hosts}}"
-    when: 
+    when:
       - host_type == 'vmw'
       - esxi_hostname|default('') != ""
       - ontap_address|default('') != ""
@@ -362,15 +362,15 @@
       validate_certs: false
       name: "{{pve_vm_datastore}}"
       type: nfs
-      nfs_options:  
+      nfs_options:
         server: "{{ ontap_svm_address }}"
         export: "/{{ ontap_vol_labs }}/{{ pve_vm_datastore }}"
     when:
       - host_type == 'pve'
       - ontap_address|default('') != ""
 
-# The lab's bridge on Proxmox (tasks/pve_lab_networks.yml): no uplink, VLAN-aware,
-# with each lab network as a VLAN on it
+  # The lab's bridge on Proxmox (tasks/pve_lab_networks.yml): no uplink, VLAN-aware,
+  # with each lab network as a VLAN on it
   - name: Map the lab networks to the lab bridge
     ansible.builtin.include_tasks: tasks/pve_lab_networks.yml
     when: host_type == 'pve'

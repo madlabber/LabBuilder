@@ -1,3 +1,4 @@
+---
 # Prepare an affinity rule and vApp to group the lab VMs together
 - name: Configure DRS and vApp
   hosts: localhost
