@@ -5,7 +5,9 @@
 #    appliances often configure a fixed interface name (NetApp Console: ens192);
 #  - the OVF environment (/etc/labbuilder/ovf-env.xml) and a wrapper around vmtoolsd and
 #    vmware-rpctool that answers "info-get guestinfo.ovfEnv" from it, since Proxmox has no
-#    VMware guestInfo channel. Every other call goes to the real tool.
+#    VMware guestInfo channel. Every other call goes to the real tool;
+#  - a wrapper around vmware-toolbox-cmd that lets "timesync" calls succeed, since it refuses
+#    to run outside VMware.
 # Prints "changed" when it wrote something; with no Linux root file system it changes nothing.
 set -euo pipefail
 VMID={{ pve_vmid }}
@@ -101,3 +103,27 @@ WRAPPER
     echo "changed: /$tool answers guestinfo.ovfEnv"
   done
 fi
+
+# vmware-toolbox-cmd refuses to run outside VMware, and appliances turn off VMware Tools time
+# sync on first boot (NetApp Console). QEMU keeps the time here, so those calls succeed and do nothing.
+for tool in usr/bin/vmware-toolbox-cmd usr/sbin/vmware-toolbox-cmd; do
+  t="$mnt/$tool"
+  [ -f "$t" ] && [ ! -L "$t" ] && [ ! -e "$t.labbuilder-real" ] || continue
+  mv "$t" "$t.labbuilder-real"
+  cat > "$t" <<'WRAPPER'
+#!/bin/sh
+# LabBuilder deploy_ovf_generic: on Proxmox, QEMU keeps the time, so VMware Tools time sync
+# calls succeed and do nothing; anything else goes to the real tool.
+REAL=@REAL@
+if [ "$1" = timesync ]; then
+  case "$2" in
+    enable) echo Enabled; exit 0 ;;
+    disable|status) echo Disabled; exit 0 ;;
+  esac
+fi
+exec "$REAL" "$@"
+WRAPPER
+  sed -i "s|@REAL@|/$tool.labbuilder-real|" "$t"
+  chmod 0755 "$t"
+  echo "changed: /$tool answers timesync"
+done
