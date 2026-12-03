@@ -1,0 +1,129 @@
+#!/bin/bash
+# deploy_ovf_generic (pve_fix_guest): prepare a Linux appliance built for VMware for its first
+# boot on Proxmox, by writing to its root file system on the VM's first disk:
+#  - a systemd .link file per NIC, naming it as VMware does (ens<PCI slot from the OVF>), since
+#    appliances often configure a fixed interface name (NetApp Console: ens192);
+#  - the OVF environment (/etc/labbuilder/ovf-env.xml) and a wrapper around vmtoolsd and
+#    vmware-rpctool that answers "info-get guestinfo.ovfEnv" from it, since Proxmox has no
+#    VMware guestInfo channel. Every other call goes to the real tool;
+#  - a wrapper around vmware-toolbox-cmd that lets "timesync" calls succeed, since it refuses
+#    to run outside VMware.
+# Prints "changed" when it wrote something; with no Linux root file system it changes nothing.
+set -euo pipefail
+VMID={{ pve_vmid }}
+ENV_XML={{ (pve_ovf_work ~ '/ovf-env.xml') | quote }}
+NICS="{% for n in ovf_info.nics %}{% if n.pci_slot %}{{ loop.index0 }}:{{ n.pci_slot }} {% endif %}{% endfor %}"
+
+CFG=$(qm config "$VMID")
+vol=$(sed -n 's/^{{ ovf_info.disks[0].bus }}{{ ovf_info.disks[0].index }}: \([^,]*\).*/\1/p' <<<"$CFG")
+img=$(pvesm path "$vol")
+case "$img" in *.qcow2) fmt=qcow2 ;; *.vmdk) fmt=vmdk ;; *) fmt=raw ;; esac
+
+modprobe nbd max_part=16
+nbd=""
+for d in /sys/block/nbd*; do
+  if [ "$(cat "$d/size")" = 0 ]; then nbd=/dev/${d##*/}; break; fi
+done
+[ -n "$nbd" ] || { echo "no free nbd device" >&2; exit 1; }
+mnt=$(mktemp -d /mnt/labbuilder-ovf-XXXXXX)
+pvs_found=""; vgs_found=""
+cleanup() {
+  umount "$mnt" 2>/dev/null || true
+  rmdir "$mnt" 2>/dev/null || true
+  for vg in $vgs_found; do vgchange --devices "$pvs_found" -an "$vg" >/dev/null 2>&1 || true; done
+  qemu-nbd -d "$nbd" >/dev/null 2>&1 || true
+}
+trap cleanup EXIT
+qemu-nbd -f "$fmt" -c "$nbd" "$img"
+
+# The partitions show up a moment after qemu-nbd connects
+for i in $(seq 15); do
+  udevadm settle
+  [ "$(lsblk -nrpo NAME "$nbd" | wc -l)" -gt 1 ] && break
+  sleep 1
+done
+
+# File systems on the disk: partitions (or the whole disk), and logical volumes on it
+candidates=$(lsblk -nrpo NAME,FSTYPE "$nbd" | awk '$2 ~ /^(ext[234]|xfs|btrfs)$/ {print $1}')
+for pv in $(lsblk -nrpo NAME,FSTYPE "$nbd" | awk '$2 == "LVM2_member" {print $1}'); do
+  pvs_found="${pvs_found:+$pvs_found,}$pv"
+done
+if [ -n "$pvs_found" ]; then
+  vgs_found=$(pvs --devices "$pvs_found" --noheadings -o vg_name 2>/dev/null | tr -d ' ' | sort -u)
+  for vg in $vgs_found; do
+    vgchange --devices "$pvs_found" -ay "$vg" >/dev/null
+    candidates="$candidates $(lvs --devices "$pvs_found" --noheadings -o lv_path "$vg" | tr -d ' ')"
+  done
+fi
+
+root=""
+for dev in $candidates; do
+  opts=""; [ "$(lsblk -nro FSTYPE "$dev" 2>/dev/null | head -1)" = xfs ] && opts="-o nouuid"
+  mount $opts "$dev" "$mnt" 2>/dev/null || continue
+  if [ -f "$mnt/etc/os-release" ] && [ -d "$mnt/usr/bin" ]; then root=$dev; break; fi
+  umount "$mnt"
+done
+if [ -z "$root" ]; then
+  echo "no Linux root file system on the first disk: nothing to do"
+  exit 0
+fi
+echo "root file system: $root ($(. "$mnt/etc/os-release"; echo "$PRETTY_NAME"))"
+
+for nic in $NICS; do
+  idx=${nic%%:*}; slot=${nic#*:}
+  mac=$(sed -n "s/^net$idx: [^=]*=\([^,]*\),.*/\1/p" <<<"$CFG" | tr 'A-F' 'a-f')
+  mkdir -p "$mnt/etc/systemd/network"
+  printf '# LabBuilder deploy_ovf_generic: name net%s as VMware does (PCI slot %s)\n[Match]\nMACAddress=%s\n[Link]\nName=ens%s\n' \
+    "$idx" "$slot" "$mac" "$slot" > "$mnt/etc/systemd/network/10-labbuilder-net$idx.link"
+  echo "changed: net$idx ($mac) is ens$slot"
+done
+
+if [ -f "$ENV_XML" ]; then
+  install -D -m 0600 "$ENV_XML" "$mnt/etc/labbuilder/ovf-env.xml"
+  echo "changed: /etc/labbuilder/ovf-env.xml"
+  for tool in usr/bin/vmtoolsd usr/sbin/vmtoolsd usr/bin/vmware-rpctool usr/sbin/vmware-rpctool; do
+    t="$mnt/$tool"
+    [ -f "$t" ] && [ ! -L "$t" ] && [ ! -e "$t.labbuilder-real" ] || continue
+    mv "$t" "$t.labbuilder-real"
+    cat > "$t" <<'WRAPPER'
+#!/bin/sh
+# LabBuilder deploy_ovf_generic: Proxmox has no VMware guestInfo channel, so the OVF environment
+# (guestinfo.ovfEnv) comes from /etc/labbuilder/ovf-env.xml; anything else goes to the real tool.
+REAL=@REAL@
+ENV=/etc/labbuilder/ovf-env.xml
+if [ "$1" = "--cmd" ]; then CMD=$2; else CMD=$1; fi
+case "$CMD" in
+  [Ii]nfo-get\ guestinfo.[Oo][Vv][Ff][Ee][Nn][Vv]) cat "$ENV"; exit $? ;;
+  [Ii]nfo-set\ guestinfo.[Oo][Vv][Ff][Ee][Nn][Vv]\ *) printf '%s' "${CMD#* * }" > "$ENV"; exit $? ;;
+esac
+exec "$REAL" "$@"
+WRAPPER
+    sed -i "s|@REAL@|/$tool.labbuilder-real|" "$t"
+    chmod 0755 "$t"
+    echo "changed: /$tool answers guestinfo.ovfEnv"
+  done
+fi
+
+# vmware-toolbox-cmd refuses to run outside VMware, and appliances turn off VMware Tools time
+# sync on first boot (NetApp Console). QEMU keeps the time here, so those calls succeed and do nothing.
+for tool in usr/bin/vmware-toolbox-cmd usr/sbin/vmware-toolbox-cmd; do
+  t="$mnt/$tool"
+  [ -f "$t" ] && [ ! -L "$t" ] && [ ! -e "$t.labbuilder-real" ] || continue
+  mv "$t" "$t.labbuilder-real"
+  cat > "$t" <<'WRAPPER'
+#!/bin/sh
+# LabBuilder deploy_ovf_generic: on Proxmox, QEMU keeps the time, so VMware Tools time sync
+# calls succeed and do nothing; anything else goes to the real tool.
+REAL=@REAL@
+if [ "$1" = timesync ]; then
+  case "$2" in
+    enable) echo Enabled; exit 0 ;;
+    disable|status) echo Disabled; exit 0 ;;
+  esac
+fi
+exec "$REAL" "$@"
+WRAPPER
+  sed -i "s|@REAL@|/$tool.labbuilder-real|" "$t"
+  chmod 0755 "$t"
+  echo "changed: /$tool answers timesync"
+done

@@ -575,41 +575,17 @@
     - "{{ lookup('ansible.builtin.first_found', [secrets,  'vars/' ~ (secrets  | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/vars/' ~ (secrets  | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/' ~ (secrets  | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml'], errors='ignore') }}"
     - "{{ lookup('ansible.builtin.first_found', [mainvars, 'vars/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/vars/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml'], errors='ignore') }}"
   tasks:
-  # Standalone ESXi (no vCenter): use the host's login and its built-in datacenter,
-  # the same mapping the Windows and CentOS roles use
-  - name: Map ESXi login variables
-    ansible.builtin.set_fact:
-      vcenter_address: "{{ esxi_address }}"
-      vcenter_username: "{{ esxi_username }}"
-      vcenter_password: "{{ esxi_password }}"
-      vcenter_datacenter: "ha-datacenter"
-    when:
-      - pve_address|default('') == ''
-      - vcenter_address|default('') == ''
-
-  - vmware_deploy_ovf:
-      hostname: '{{ vcenter_address }}'
-      username: '{{ vcenter_username }}'
-      password: '{{ vcenter_password }}'
-      validate_certs: no
-      datacenter: '{{ vcenter_datacenter }}'
-      cluster: "{{ vcenter_cluster | default(omit) }}" # a standalone ESXi host has no cluster
-      datastore: "{{lab_vm_datastore}}"
-      name: "{{lab_prefix | default('')}}{{inventory_hostname}}"
-      ovf: '{{ ovf_file }}'
-      disk_provisioning: thin
-      power_on: yes
-      wait_for_ip_address: false
-      networks: "{{ovf_networks}}"
-      inject_ovf_env: true
-      properties: "{{ovf_properties}}"
-    delegate_to: localhost
-    retries: 10
-    delay: 60
-    register: result
-    until: result is succeeded
-    when: #only run on VMware
-      - pve_address|default('') == ''
+  # vCenter, a standalone ESXi host or Proxmox (roles/deploy_ovf_generic/README.md)
+  - name: Deploy the OVF
+    ansible.builtin.include_role:
+      name: deploy_ovf_generic
+    vars:
+      ovf: "{{ ovf_file }}"
+      vm_name: "{{ lab_prefix | default('') }}{{ inventory_hostname }}"
+      datastore: "{{ lab_vm_datastore }}"
+      networks: "{{ ovf_networks | default({}) }}"
+      properties: "{{ ovf_properties | default({}) }}"
+      deployment_option: "{{ ovf_deployment_option | default('') }}"
 
 # HPE VM Essentials setup, run by stage 2 inside the lab, where the HVM hosts and the ONTAP sim
 # are reachable: ONTAP storage, the Manager VM, its first-time setup and the HVM cluster.

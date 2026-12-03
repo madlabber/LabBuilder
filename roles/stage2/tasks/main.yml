@@ -122,12 +122,12 @@
   changed_when: "'downloaded' in stage2_downloads.stdout"
 
 # Some appliance OVFs (Nutanix Move 6.3) put a VirtualSystem's Info/Name after its sections,
-# which vCenter's import API refuses; files/fix_ovf.py unpacks those OVAs and reorders them
+# which vCenter's import API refuses; roles/deploy_ovf_generic/files/fix_ovf.py unpacks those OVAs and reorders them
 - name: Fix OVFs that vCenter's import refuses (stage2_patch_ovas)
   ansible.builtin.command:
     argv: ["ssh", "-i", "{{ stage2_key }}", "-p", "{{ stage2_port | string }}", "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=no",
            "-o", "UserKnownHostsFile=/dev/null", "-o", "LogLevel=ERROR", "root@{{ stage2_wan }}",
-           "{{ stage2_venv }}/bin/python {{ stage2_dir }}/roles/stage2/files/fix_ovf.py {{ stage2_dir }}/files/{{ item }} {{ stage2_dir }}/files/{{ name }}-ovf {{ name }}"]
+           "{{ stage2_venv }}/bin/python {{ stage2_dir }}/roles/deploy_ovf_generic/files/fix_ovf.py {{ stage2_dir }}/files/{{ item }} {{ stage2_dir }}/files/{{ name }}-ovf {{ name }}"]
   vars:
     name: "{{ item | basename | regex_replace('(?i)\\.ova$', '') }}"
   loop: "{{ stage2_patch_ovas }}"
