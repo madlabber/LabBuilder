@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Environment xmlns="http://schemas.dmtf.org/ovf/environment/1"
+             xmlns:oe="http://schemas.dmtf.org/ovf/environment/1"
+             xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+             oe:id="{{ vm_name | e }}">
+  <PlatformSection>
+    <Kind>Proxmox VE (LabBuilder)</Kind>
+  </PlatformSection>
+  <PropertySection>
+{% set given = properties | default({}, true) %}
+{% for p in ovf_info.properties %}
+{%   set value = given[p.key] if p.key in given else (given[p.short_key] if p.short_key in given else p.default) %}
+{%   if value is boolean %}{% set value = 'True' if value else 'False' %}{% endif %}
+    <Property oe:key="{{ p.key | e }}" oe:value="{{ value | string | e }}"/>
+{% endfor %}
+  </PropertySection>
+</Environment>

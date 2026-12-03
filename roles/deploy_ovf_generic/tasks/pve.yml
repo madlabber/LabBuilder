@@ -1,0 +1,249 @@
+---
+# Proxmox has no OVF import that keeps a VM's hardware, so the VM is built from what ovf_info.py
+# read: CPU, memory, firmware, NICs, and each disk on its own kind of controller and slot.
+- name: Add the Proxmox host to the inventory
+  ansible.builtin.add_host:
+    hostname: temp_host
+    group: temp_hosts
+    ansible_host: "{{ pve_address }}"
+    ansible_user: "{{ pve_username }}"
+    ansible_password: "{{ pve_password }}"
+    ansible_ssh_common_args: "-o UserKnownHostsFile=/dev/null -o StrictHostKeyChecking=no"
+
+- name: Proxmox names
+  ansible.builtin.set_fact:
+    pve_vm_name: "{{ vm_name | replace('_', '-') }}"
+    pve_datastore: "{{ (pve_datastores | default({})).get(datastore, datastore) }}"
+    pve_ovf_work: "{{ pve_ovf_dir }}/{{ vm_name }}"
+
+- name: Look for the VM
+  ansible.builtin.shell: "qm list | awk -v n={{ pve_vm_name | quote }} '$2 == n {print $1}'"
+  delegate_to: temp_host
+  register: pve_existing
+  changed_when: false
+
+- name: Remove the VM (state absent or force)
+  ansible.builtin.shell: "qm stop {{ pve_existing.stdout }} || true; qm destroy {{ pve_existing.stdout }} --purge 1 --destroy-unreferenced-disks 1"
+  delegate_to: temp_host
+  when:
+    - state in ['absent', 'force']
+    - pve_existing.stdout != ''
+
+# An existing VM is left alone, as in the other roles; state: force rebuilds it
+- name: Build the VM
+  when:
+    - state != 'absent'
+    - pve_existing.stdout == '' or state == 'force'
+  block:
+    - name: Check that each OVF network maps to a lab network
+      ansible.builtin.assert:
+        that: lab_net in pve_networks
+        fail_msg: "OVF network '{{ item.network }}' maps to '{{ lab_net }}', which isn't in pve_networks: map it in networks"
+        quiet: true
+      loop: "{{ ovf_info.nics }}"
+      loop_control:
+        label: "{{ item.network }} -> {{ lab_net }}"
+      vars:
+        lab_net: "{{ (networks | default({}, true)).get(item.network, item.network) }}"
+
+    - name: The NICs, in OVF order, on the lab networks' bridges
+      ansible.builtin.set_fact:
+        pve_ovf_net_args: "{{ (pve_ovf_net_args if idx > 0 else []) + ['--net' ~ idx, item.model ~ ',bridge=' ~ net.bridge ~ ((',tag=' ~ net.vlan) if net.vlan is defined else '')] }}"
+      loop: "{{ ovf_info.nics }}"
+      loop_control:
+        index_var: idx
+        label: "net{{ idx }}: {{ item.model }} on {{ net.bridge }}"
+      vars:
+        net: "{{ pve_networks[(networks | default({}, true)).get(item.network, item.network)] }}"
+
+    # copy, not a stream through the controller's memory: staged on the target storage, sftp only (see PR #17)
+    - name: Copy the OVA to the Proxmox host
+      ansible.builtin.copy:
+        src: "{{ ovf_path }}"
+        dest: "{{ pve_ovf_dir }}/{{ ovf_path | basename }}"
+      delegate_to: temp_host
+      vars:
+        ansible_remote_tmp: "{{ pve_ovf_dir }}/.ansible-tmp"
+        ansible_ssh_transfer_method: sftp
+      when: ovf_path is not search('(?i)\\.ovf$')
+
+    - name: Unpack the OVA's disks
+      ansible.builtin.shell: >-
+        rm -rf {{ pve_ovf_work | quote }} && mkdir -p {{ pve_ovf_work | quote }} &&
+        tar -xf {{ (pve_ovf_dir ~ '/' ~ ovf_path | basename) | quote }} -C {{ pve_ovf_work | quote }}
+        {% for d in ovf_info.disks | selectattr('file') %} {{ d.file | quote }}{% endfor %}
+      delegate_to: temp_host
+      when:
+        - ovf_path is not search('(?i)\\.ovf$')
+        - ovf_info.disks | selectattr('file') | list | length > 0
+
+    - name: Copy an OVF's disks to the Proxmox host
+      ansible.builtin.copy:
+        src: "{{ ovf_path | dirname }}/{{ item.file }}"
+        dest: "{{ pve_ovf_work }}/{{ item.file }}"
+      loop: "{{ ovf_info.disks | selectattr('file') | list }}"
+      delegate_to: temp_host
+      vars:
+        ansible_remote_tmp: "{{ pve_ovf_dir }}/.ansible-tmp"
+        ansible_ssh_transfer_method: sftp
+      when: ovf_path is search('(?i)\\.ovf$')
+
+    - name: Get a VM ID
+      ansible.builtin.command: pvesh get /cluster/nextid
+      delegate_to: temp_host
+      register: pve_nextid
+      changed_when: false
+
+    - name: Create the VM
+      ansible.builtin.command:
+        argv: "{{ create_args + (pve_ovf_net_args if ovf_info.nics else []) + scsi_args + efi_args }}"
+      delegate_to: temp_host
+      vars:
+        vmid: "{{ pve_nextid.stdout | trim }}"
+        cores: "{{ ovf_info.cores_per_socket if (ovf_info.cpus % ovf_info.cores_per_socket == 0) else ovf_info.cpus }}"
+        create_args: ["qm", "create", "{{ vmid }}", "--name", "{{ pve_vm_name }}", "--memory", "{{ ovf_info.memory_mb }}",
+                      "--sockets", "{{ (ovf_info.cpus // (cores | int)) }}", "--cores", "{{ cores }}", "--cpu", "{{ pve_cpu }}",
+                      "--agent", "enabled=1"]
+        scsi_args: "{{ ['--scsihw', ovf_info.scsi_model] if ovf_info.scsi_model else [] }}"
+        efi_args: "{{ ['--bios', 'ovmf', '--efidisk0', pve_datastore ~ ':1,efitype=4m,pre-enrolled-keys=0'] if ovf_info.firmware == 'efi' else [] }}"
+
+    - name: Keep the VM ID
+      ansible.builtin.set_fact:
+        pve_vmid: "{{ pve_nextid.stdout | trim }}"
+
+    # each disk keeps its controller and slot (a vsim's four IDE disks stay ide0-ide3); a disk
+    # with no file in the OVF (vCenter's data disks) is created empty at its capacity
+    - name: Add the disks
+      ansible.builtin.command:
+        argv:
+          - qm
+          - set
+          - "{{ pve_vmid }}"
+          - "--{{ item.bus }}{{ item.index }}"
+          - "{{ pve_datastore }}:{{ ('0,import-from=' ~ pve_ovf_work ~ '/' ~ item.file) if item.file else ((item.capacity_bytes / 1073741824) | round(0, 'ceil') | int) }}"
+      loop: "{{ ovf_info.disks }}"
+      loop_control:
+        label: "{{ item.bus }}{{ item.index }} {{ item.file or 'empty' }} ({{ (item.capacity_bytes / 1073741824) | round(1) }} GB)"
+      delegate_to: temp_host
+
+    - name: Boot from the OVF's first disk
+      ansible.builtin.command: "qm set {{ pve_vmid }} --boot order={{ ovf_info.disks[0].bus }}{{ ovf_info.disks[0].index }}"
+      delegate_to: temp_host
+      when: ovf_info.disks | length > 0
+
+    # A Linux appliance built for VMware may expect VMware's NIC names and guestInfo channel:
+    # templates/guest_fix.sh.j2 writes both into its root file system before the first boot
+    - name: Prepare a Linux appliance's root disk for Proxmox (pve_fix_guest)
+      when: pve_fix_guest | bool
+      delegate_to: temp_host
+      block:
+        - name: Make a work folder on the Proxmox host
+          ansible.builtin.file:
+            path: "{{ pve_ovf_work }}"
+            state: directory
+            mode: "0700"
+
+        - name: Write ovf-env.xml for the guest
+          ansible.builtin.template:
+            src: ovf-env.xml.j2
+            dest: "{{ pve_ovf_work }}/ovf-env.xml"
+            mode: "0600"
+          when: ovf_info.properties | length > 0
+          no_log: true
+
+        - name: Write the script
+          ansible.builtin.template:
+            src: guest_fix.sh.j2
+            dest: "{{ pve_ovf_work }}/guest_fix.sh"
+            mode: "0700"
+
+        - name: Name the NICs as VMware does and answer guestInfo from ovf-env.xml
+          ansible.builtin.command: "bash {{ pve_ovf_work }}/guest_fix.sh"
+          register: pve_guest_fix
+          changed_when: "'changed' in pve_guest_fix.stdout"
+
+    # Proxmox has no VMware guestInfo channel, so the properties go on a CD-ROM as ovf-env.xml,
+    # the OVF standard's ISO transport. An appliance reads it only if it looks there.
+    - name: OVF properties on a CD-ROM
+      when: ovf_info.properties | length > 0
+      block:
+        # iso_create names each file in the ISO after its source, so the source is ovf-env.xml
+        - name: Make a folder for ovf-env.xml
+          ansible.builtin.file:
+            path: "{{ playbook_dir }}/files/{{ vm_name }}-ovf-env"
+            state: directory
+            mode: "0700"
+          delegate_to: localhost
+
+        - name: Write ovf-env.xml
+          ansible.builtin.template:
+            src: ovf-env.xml.j2
+            dest: "{{ playbook_dir }}/files/{{ vm_name }}-ovf-env/ovf-env.xml"
+            mode: "0600"
+          delegate_to: localhost
+
+        - name: Make the ovf-env ISO
+          community.general.iso_create:
+            src_files: ["{{ playbook_dir }}/files/{{ vm_name }}-ovf-env/ovf-env.xml"]
+            dest_iso: "{{ playbook_dir }}/files/{{ vm_name }}-ovf-env/{{ vm_name }}-ovf-env.iso"
+            vol_ident: OVF_ENV
+            interchange_level: 4
+            joliet: 3
+            rock_ridge: "1.09"
+          delegate_to: localhost
+
+        - name: Copy the ISO to the Proxmox ISO storage
+          ansible.builtin.copy:
+            src: "{{ playbook_dir }}/files/{{ vm_name }}-ovf-env/{{ vm_name }}-ovf-env.iso"
+            dest: "{{ iso_path }}/{{ vm_name }}-ovf-env.iso"
+          delegate_to: temp_host
+
+        - name: Attach it (an IDE slot the disks left free, else SATA)
+          ansible.builtin.command: "qm set {{ pve_vmid }} --{{ slot }} {{ iso_datastore }}:iso/{{ vm_name }}-ovf-env.iso,media=cdrom"
+          delegate_to: temp_host
+          vars:
+            used: "{{ ovf_info.disks | map(attribute='bus') | zip(ovf_info.disks | map(attribute='index')) | map('join') | list }}"
+            free_ide: "{{ ['ide2', 'ide0', 'ide1', 'ide3'] | reject('in', used) | list }}"
+            slot: "{{ free_ide[0] if free_ide else 'sata' ~ (ovf_info.disks | selectattr('bus', 'eq', 'sata') | list | length) }}"
+
+    - name: Start the VM
+      ansible.builtin.command: "qm start {{ pve_vmid }}"
+      delegate_to: temp_host
+      when: power_on | bool
+
+    - name: Wait for an IP address (needs the QEMU guest agent in the appliance)
+      ansible.builtin.command: "qm guest cmd {{ pve_vmid }} network-get-interfaces"
+      delegate_to: temp_host
+      register: pve_ovf_ifaces
+      changed_when: false
+      failed_when: false
+      until: >-
+        pve_ovf_ifaces.rc == 0 and
+        (pve_ovf_ifaces.stdout | from_json) | rejectattr('name', 'equalto', 'lo')
+        | map(attribute='ip-addresses', default=[]) | flatten
+        | selectattr('ip-address-type', 'equalto', 'ipv4') | list | length > 0
+      retries: 30
+      delay: 20
+      when:
+        - power_on | bool
+        - wait_for_ip_address | bool
+
+  always:
+    - name: Remove the unpacked disks
+      ansible.builtin.file:
+        path: "{{ pve_ovf_work }}"
+        state: absent
+      delegate_to: temp_host
+
+    - name: Remove the OVA's copy (pve_keep_ova false)
+      ansible.builtin.file:
+        path: "{{ pve_ovf_dir }}/{{ ovf_path | basename }}"
+        state: absent
+      delegate_to: temp_host
+      when: not pve_keep_ova | bool
+
+    - name: Remove the local ovf-env files
+      ansible.builtin.file:
+        path: "{{ playbook_dir }}/files/{{ vm_name }}-ovf-env"
+        state: absent
+      delegate_to: localhost

@@ -1,0 +1,27 @@
+---
+# deploy_ovf_generic: deploy an OVA or OVF on vCenter, a standalone ESXi host or Proxmox, with the
+# parameters of community.vmware.vmware_deploy_ovf. The platform comes from the vars file, as in the
+# other roles: pve_address set means Proxmox; else vcenter_address, else the ESXi host (esxi_address).
+state: present                  # present, absent, or force (remove it, then deploy)
+ovf: ""                         # the OVA or OVF, e.g. files/Nutanix-Move.ova (relative to LabBuilder)
+vm_name: ""                     # the VM's name
+datastore: ""                   # VMware datastore, or Proxmox storage (through pve_datastores)
+networks: {}                    # OVF network name -> lab network, e.g. { "VM Network": "{{ lab_lan1_portgroup }}" }
+properties: {}                  # OVF property key -> value
+deployment_option: ""           # e.g. small; empty means the OVF's default
+power_on: true
+wait_for_ip_address: false
+
+# VMware only
+disk_provisioning: thin
+inject_ovf_env: true
+enable_hidden_properties: false
+cluster: "{{ vcenter_cluster | default('') }}"
+folder: ""
+fix_ovf: true                   # fix OVFs vCenter's import refuses (files/fix_ovf.py) before deploying them
+
+# Proxmox only
+pve_ovf_dir: "{{ import_path | default('/var/lib/vz/import') }}"  # on the host: where the OVA is copied and unpacked
+pve_keep_ova: true              # keep the OVA's copy there for the next deploy
+pve_cpu: host                   # CPU type (host passes virtualization through, for nested hypervisors)
+pve_fix_guest: false            # Linux appliances: VMware NIC names and guestInfo from ovf-env.xml (README)

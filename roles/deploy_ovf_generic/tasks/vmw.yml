@@ -1,0 +1,78 @@
+---
+# vCenter, or a standalone ESXi host (no vCenter) with its own login and built-in datacenter
+- name: Pick the VMware endpoint
+  ansible.builtin.set_fact:
+    ovf_vmw:
+      hostname: "{{ esxi_address if standalone else vcenter_address }}"
+      username: "{{ esxi_username if standalone else vcenter_username }}"
+      password: "{{ esxi_password if standalone else vcenter_password }}"
+      datacenter: "{{ 'ha-datacenter' if standalone else vcenter_datacenter }}"
+      cluster: "{{ '' if standalone else cluster }}"
+      # a standalone host is the only host there, and its inventory name isn't esxi_hostname
+      esxi_hostname: "{{ '' if standalone else esxi_hostname | default('') }}"
+  vars:
+    standalone: "{{ vcenter_address | default('') == '' }}"
+  no_log: true
+
+- name: Remove the VM (state absent or force)
+  community.vmware.vmware_guest:
+    hostname: "{{ ovf_vmw.hostname }}"
+    username: "{{ ovf_vmw.username }}"
+    password: "{{ ovf_vmw.password }}"
+    validate_certs: false
+    datacenter: "{{ ovf_vmw.datacenter }}"
+    name: "{{ vm_name }}"
+    state: absent
+    force: true
+  delegate_to: localhost
+  when: state in ['absent', 'force']
+
+# Some OVFs (Nutanix Move 6.3) put a VirtualSystem's Info/Name after its sections, which
+# vCenter's import refuses: fix_ovf.py unpacks the OVA and writes a fixed OVF next to its disks
+- name: Fix the OVF for vCenter's import
+  ansible.builtin.command:
+    argv: ["{{ ansible_playbook_python }}", "{{ role_path }}/files/fix_ovf.py", "{{ ovf_path }}",
+           "{{ playbook_dir }}/files/{{ vm_name }}-ovf", "{{ vm_name }}"]
+  delegate_to: localhost
+  register: ovf_fixed
+  changed_when: "'fixed' in ovf_fixed.stdout"
+  when:
+    - state != 'absent'
+    - fix_ovf | bool
+    - ovf_info.needs_fix
+    - ovf_path is not search('(?i)\\.ovf$')
+
+- name: Deploy the OVF
+  community.vmware.vmware_deploy_ovf:
+    hostname: "{{ ovf_vmw.hostname }}"
+    username: "{{ ovf_vmw.username }}"
+    password: "{{ ovf_vmw.password }}"
+    validate_certs: false
+    datacenter: "{{ ovf_vmw.datacenter }}"
+    cluster: "{{ ovf_vmw.cluster | default(omit, true) }}"
+    esxi_hostname: "{{ ovf_vmw.esxi_hostname | default(omit, true) }}"
+    folder: "{{ folder | default(omit, true) }}"
+    datastore: "{{ datastore }}"
+    name: "{{ vm_name }}"
+    ovf: "{{ (playbook_dir ~ '/files/' ~ vm_name ~ '-ovf/' ~ vm_name ~ '.ovf') if ovf_fixed is not skipped else ovf_path }}"
+    networks: "{{ networks | default({}, true) }}"
+    properties: "{{ properties | default({}, true) }}"
+    deployment_option: "{{ deployment_option | default(omit, true) }}"
+    disk_provisioning: "{{ disk_provisioning }}"
+    inject_ovf_env: "{{ inject_ovf_env }}"
+    enable_hidden_properties: "{{ enable_hidden_properties }}"
+    power_on: "{{ power_on }}"
+    wait_for_ip_address: "{{ wait_for_ip_address }}"
+  delegate_to: localhost
+  retries: 10
+  delay: 60
+  register: ovf_deployed
+  until: ovf_deployed is succeeded
+  when: state != 'absent'
+
+- name: Remove the fixed OVF's folder
+  ansible.builtin.file:
+    path: "{{ playbook_dir }}/files/{{ vm_name }}-ovf"
+    state: absent
+  delegate_to: localhost
+  when: ovf_fixed is not skipped

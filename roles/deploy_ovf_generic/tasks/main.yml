@@ -1,0 +1,30 @@
+---
+- name: Find the OVF
+  ansible.builtin.set_fact:
+    ovf_path: "{{ ovf if ovf is abs else playbook_dir ~ '/' ~ ovf }}"
+
+- name: Read the OVF (hardware for the deployment option, properties)
+  ansible.builtin.command:
+    argv:
+      - "{{ ansible_playbook_python }}"
+      - "{{ role_path }}/files/ovf_info.py"
+      - "{{ ovf_path }}"
+      - "{{ deployment_option | default('', true) }}"
+      - "{{ properties | default({}, true) | to_json }}"
+  delegate_to: localhost
+  register: ovf_read
+  changed_when: false
+  when: state != 'absent'
+
+- name: Keep what the OVF asks for
+  ansible.builtin.set_fact:
+    ovf_info: "{{ ovf_read.stdout | from_json }}"
+  when: state != 'absent'
+
+- name: Deploy on Proxmox
+  ansible.builtin.include_tasks: pve.yml
+  when: pve_address | default('') != ''
+
+- name: Deploy on vCenter or a standalone ESXi host
+  ansible.builtin.include_tasks: vmw.yml
+  when: pve_address | default('') == ''
