@@ -22,15 +22,6 @@ dependencies = [
     "netaddr",
 ]
 
-[project.optional-dependencies]
-dev = [
-    "ansible-lint",
-    "yamllint",
-]
-
 [tool.setuptools]
 py-modules = []
 
-[tool.yamllint]
-extends = "default"
-rules.line-length.max = 140

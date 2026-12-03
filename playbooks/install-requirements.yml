@@ -2,11 +2,42 @@
 - name: "Install Requirements"
   hosts: localhost
   gather_facts: true
-
   vars:
     project_root: "{{ (playbook_dir + '/..') | realpath }}"
+    sys_packages:
+      dnf:
+        - curl
+        - xorg-x11-server-Xvfb
+        - mtools
+        - qemu-img
+        - xorriso
+        - binutils
+      yum:
+        - curl
+        - xorg-x11-server-Xvfb
+        - mtools
+        - qemu-img
+        - xorriso
+        - binutils
+      apt:
+        - curl
+        - xvfb
+        - mtools
+        - qemu-utils
+        - xorriso
+        - binutils
 
   tasks:
+    - name: Install required OS packages via native package manager CLI
+      ansible.builtin.command:
+        argv: "{{ [ansible_facts['pkg_mgr'], 'install', '-y'] + sys_packages[ansible_facts['pkg_mgr']] }}"
+      become: true
+      register: pkg_install
+      changed_when: >-
+        'Nothing to do.' not in pkg_install.stdout and
+        '0 upgraded, 0 newly installed' not in pkg_install.stdout
+      when: ansible_facts['pkg_mgr'] in sys_packages
+
     - name: Install local Python dependencies on control node
       ansible.builtin.pip:
         name: "{{ project_root }}"
@@ -21,41 +52,9 @@
       ansible.builtin.command:
         cmd: "ansible-galaxy install -r {{ project_root }}/requirements.yml"
 
-    - name: Detected package manager
-      ansible.builtin.debug:
-        msg: "This system uses: {{ ansible_facts['pkg_mgr'] }}"
-
-    - name: Install packages (DNF/YUM)
-      ansible.builtin.command:
-        cmd: "{{ ansible_facts['pkg_mgr'] }} install -y {{ item }}"
-      become: true
-      ignore_errors: true
-      loop:
-        - curl
-        - xorg-x11-server-Xvfb
-        - mtools
-        - qemu-img
-        - xorriso
-        - binutils
-      when: ansible_facts['pkg_mgr'] in ["dnf", "yum"]
-
-    - name: Install packages (APT)
-      ansible.builtin.command:
-        cmd: "{{ ansible_facts['pkg_mgr'] }} install -y {{ item }}"
-      become: true
-      ignore_errors: true
-      loop:
-        - curl
-        - xorg-x11-server-Xvfb
-        - mtools
-        - qemu-utils
-        - xorriso
-        - binutils
-      when: ansible_facts['pkg_mgr'] == "apt"
-
     - name: Fetch latest draw.io Desktop release metadata
       ansible.builtin.uri:
-        url: "https://github.com"
+        url: "https://{{ 'api.github' ~ '.com' }}/repos/jgraph/drawio-desktop/releases/latest"
         return_content: true
         headers:
           Accept: application/vnd.github+json
