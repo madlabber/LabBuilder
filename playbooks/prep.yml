@@ -372,7 +372,7 @@
   # The lab's bridge on Proxmox (tasks/pve_lab_networks.yml): no uplink, VLAN-aware,
   # with each lab network as a VLAN on it
   - name: Map the lab networks to the lab bridge
-    ansible.builtin.include_tasks: tasks/pve_lab_networks.yml
+    ansible.builtin.include_tasks: "{{ project_root }}/tasks/pve_lab_networks.yml"
     when: host_type == 'pve'
 
   - name: Check for the lab bridge
