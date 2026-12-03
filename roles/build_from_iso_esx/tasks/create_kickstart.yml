@@ -90,3 +90,66 @@
         {% endfor %}
     when: local_datastores | default([]) | length > 0
     delegate_to: localhost
+
+  # if a vibs folder exists on the boot ramdisk, install those vibs during kickstart
+  # by staging them in the alternate boot bank
+  - name: Add extra VIB staging and installation to KS.CFG
+    ansible.builtin.blockinfile:
+      path: "{{ role_path }}/files/{{ vm_name }}/KS.CFG"
+      insertafter: EOF
+      marker: "# {mark} LabBuilder install vibs"
+      block: |
+        %post --interpreter=busybox --ignorefailure=true
+        if ls /*.vib >/dev/null 2>&1; then
+            for vol in /vmfs/volumes/*; do
+                if [ -f "$vol/boot.cfg" ] && [ -w "$vol" ]; then
+                    mkdir -p "$vol/vib-staging"
+                    cp /*.vib "$vol/vib-staging/"
+                    break
+                fi
+            done
+        fi
+        %end
+
+        %firstboot --interpreter=busybox
+        exec > /var/log/vib-install.log 2>&1
+        set -x
+        for staging in /bootbank/vib-staging /altbootbank/vib-staging; do
+            if [ -d "$staging" ]; then
+                NEED_REBOOT=0
+                for vib in "$staging"/*.vib; do
+                    if [ -f "$vib" ]; then
+                        esxcli software vib install -v "$vib" --no-sig-check
+                        NEED_REBOOT=1
+                    fi
+                done
+                rm -rf "$staging"
+                if [ "$NEED_REBOOT" -eq 1 ]; then
+                    reboot
+                fi
+            fi
+        done
+        %end
+        # End of VIB installation block
+    when: extra_vibs | default([]) | length > 0
+    delegate_to: localhost
+
+  - name: Add ESXi advanced settings to KS.CFG
+    ansible.builtin.blockinfile:
+      path: "{{ role_path }}/files/{{ vm_name }}/KS.CFG"
+      insertafter: EOF
+      marker: "# {mark} LabBuilder advanced settings"
+      block: |
+        %firstboot --interpreter=busybox
+        {% for key, val in (advanced_settings | default({})).items() %}
+        {% set opt_path = key if key.startswith('/') else '/' ~ key %}
+        {% if val is number and val is not boolean %}
+        esxcli system settings advanced set -o "{{ opt_path }}" -i {{ val }}
+        {% else %}
+        esxcli system settings advanced set -o "{{ opt_path }}" -s "{{ val }}"
+        {% endif %}
+        {% endfor %}
+        %end
+        # End of advanced settings block
+    when: advanced_settings | default({}) | length > 0
+    delegate_to: localhost

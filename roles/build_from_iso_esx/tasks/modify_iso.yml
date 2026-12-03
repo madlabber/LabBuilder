@@ -65,16 +65,31 @@
     backrefs: true
   delegate_to: localhost
 
-- name: Inject kickstart configuration file to root directory
+- name: Copy the kickstart file into the workspace
   ansible.builtin.copy:
     src: "{{ role_path }}/files/{{ vm_name }}/KS.CFG"
     dest: "{{ workspace }}/KS.CFG"
+    mode: "0644"
   delegate_to: localhost
 
-- name: tgz the ks.cfg using tar command
+- name: Stage extra VIBs into workspace root
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/files/{{ item }}"
+    dest: "{{ workspace }}/{{ item }}"
+    mode: "0644"
+  loop: "{{ extra_vibs | default([]) }}"
+  delegate_to: localhost
+
+- name: tgz the ks.cfg (and vibs if present) using tar command
   ansible.builtin.shell: |
     cd {{ workspace }}
-    tar -czf ks.tgz KS.CFG
+    tar -czf ks.tgz KS.CFG *.vib 2>/dev/null || tar -czf ks.tgz KS.CFG
+  delegate_to: localhost
+
+- name: Remove the vibs folder
+  ansible.builtin.file:
+    path: "{{ workspace }}/vibs"
+    state: absent
   delegate_to: localhost
 
 - name: Recompile valid ESXi ISO via xorriso
@@ -86,11 +101,11 @@
     {{ workspace }}/
   delegate_to: localhost
 
-- name: Clean up local staging area
-  ansible.builtin.file:
-    path: "{{workspace}}"
-    state: absent
-  delegate_to: localhost
+# - name: Clean up local staging area
+#   ansible.builtin.file:
+#     path: "{{workspace}}"
+#     state: absent
+#   delegate_to: localhost
 
 - name: Update ISO pointer fact for subsequent installation steps
   set_fact:

@@ -24,6 +24,16 @@ default_networks:
 
 serial_ports: false
 iso_path: /var/lib/vz/template/iso
+extra_vibs: []
+
+advanced_settings: {}
+# Example usage in inventory/group_vars:
+# advanced_settings:
+#   /NFS/MaxVolumes: 256
+#   /Net/TcpipHeapSize: 32
+#   /Net/TcpipHeapMax: 1536
+#   /UserVars/SuppressShellWarning: 1
+#   /VMFS3/HardwareAcceleratedLocking: 1
 
 # blank host addresses
 pve_address: ""

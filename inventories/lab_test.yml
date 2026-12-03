@@ -295,6 +295,25 @@ all:
           install_iso: "VMware-VMvisor-Installer-8.0U3-24022510.x86_64.iso"
           create_local_vmfs: 'True'
           vm_disk1_size_gb: 512
+          extra_vibs:
+            - NetApp_bootbank_NetAppNasPlugin_2.0.1-16.vib
+          advanced_settings:
+            # VMFS & VAAI Settings
+            /VMFS3/HardwareAcceleratedLocking: 1
+            /VMFS3/EnableBlockDelete: 0
+            /VMFS3/EnableVMFS6Unmap: 1
+            # TCP/IP Heap & NFS Settings
+            /Net/TcpipHeapSize: 32
+            /Net/TcpipHeapMax: 1024
+            /NFS/MaxVolumes: 256
+            /NFS41/MaxVolumes: 256
+            /NFS/MaxQueueDepth: 128
+            /NFS/HeartbeatMaxFailures: 10
+            /NFS/HeartbeatFrequency: 12
+            /NFS/HeartbeatTimeout: 5
+            # Block / SAN (FC, FCoE, iSCSI) Settings
+            /Disk/QFullSampleSize: 32
+
         esx03:
           ip_address: 192.168.0.53
           install_iso: "VMware-VMvisor-Installer-7.0U3n-21930508.x86_64.iso"
