@@ -17,7 +17,6 @@ There are two ways to use this library:
    ```
 There are numerous example lab blueprints in the inventories folder.
 
-
 # requirements
 ansible 2.14+
 ansible-galaxy collections: 
@@ -39,7 +38,7 @@ Supported Hypervisors:
 
 # Usage 
 --------
-## Using make
+## Using make 
 1. Install ansible, then make install:
     ``` 
     make install 
@@ -99,7 +98,7 @@ make graph lab_test
 ## Using ansible-playbook
 1. Install ansible, then execute the install-requirements.yml playbook:
     ``` 
-    ansible-playbook playbooks/install-requirements.yml -K
+    ansible-playbook playbooks/install.yml -K
     ```
 2. Configure your virtualization hosting environment variables in the main vars file:
     ```

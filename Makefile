@@ -15,7 +15,7 @@ configure:
 	nano vars/$$NAME.yml
 
 install:
-	@ansible-playbook playbooks/install-requirements.yml -K
+	@ansible-playbook playbooks/install.yml -K
 
 lab:
 	@INV="$(word 2, $(MAKECMDGOALS))"; \
