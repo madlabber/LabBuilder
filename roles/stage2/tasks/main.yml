@@ -185,7 +185,7 @@
   ansible.builtin.command:
     argv: ["ssh", "-i", "{{ stage2_key }}", "-p", "{{ stage2_port | string }}", "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=no",
            "-o", "UserKnownHostsFile=/dev/null", "-o", "LogLevel=ERROR", "root@{{ stage2_wan }}",
-           "cd {{ stage2_dir }} && setsid -f bash -c '{{ stage2_venv }}/bin/ansible-playbook main.yml -i inventories/stage2.yml -e mainvars=vars/stage2.yml -e credentials=vars/stage2-credentials.yml; echo EXIT=$?' > stage2.log 2>&1 < /dev/null"]
+           "cd {{ stage2_dir }} && setsid -f bash -c '{{ stage2_venv }}/bin/ansible-playbook main.yml -i inventories/stage2.yml -e mainvars=vars/stage2.yml -e secrets=vars/stage2-credentials.yml; echo EXIT=$?' > stage2.log 2>&1 < /dev/null"]
   delegate_to: localhost
 
 - name: Wait for stage 2 to finish (log on the runner, {{ stage2_dir }}/stage2.log)
