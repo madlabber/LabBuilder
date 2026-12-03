@@ -42,8 +42,10 @@
     - ovf_info.needs_fix
     - ovf_path is not search('(?i)\\.ovf$')
 
+# the short name, as in the other roles: it picks up LabBuilder's patched copy in library/
+# (longer upload timeout) when there is one, else community.vmware's module
 - name: Deploy the OVF
-  community.vmware.vmware_deploy_ovf:
+  vmware_deploy_ovf:
     hostname: "{{ ovf_vmw.hostname }}"
     username: "{{ ovf_vmw.username }}"
     password: "{{ ovf_vmw.password }}"
