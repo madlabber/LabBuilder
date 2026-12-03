@@ -8,8 +8,9 @@
       password: "{{ esxi_password if standalone else vcenter_password }}"
       datacenter: "{{ 'ha-datacenter' if standalone else vcenter_datacenter }}"
       cluster: "{{ '' if standalone else cluster }}"
-      # a standalone host is the only host there, and its inventory name isn't esxi_hostname
-      esxi_hostname: "{{ '' if standalone else esxi_hostname | default('') }}"
+      # a standalone host is the only host there, and its inventory name isn't esxi_hostname;
+      # vmware_deploy_ovf takes a cluster or a host, not both, so a cluster wins
+      esxi_hostname: "{{ '' if standalone or cluster != '' else esxi_hostname | default('') }}"
   vars:
     standalone: "{{ vcenter_address | default('') == '' }}"
   no_log: true
