@@ -15,6 +15,21 @@
     standalone: "{{ vcenter_address | default('') == '' }}"
   no_log: true
 
+# A standalone host keeps no vApp options, so the OVF environment it gets holds only the
+# properties passed here: fill in the OVF's own defaults (for the deployment option) under them,
+# as vCenter would. Without them ONTAP Select (clusteroperation, node_count) doesn't start.
+- name: Fill in the OVF's property defaults on a standalone host
+  ansible.builtin.set_fact:
+    ovf_vmw_properties: >-
+      {{ given if vcenter_address | default('') != '' else
+         ovf_info.properties | rejectattr('key', 'in', given.keys() | list)
+         | rejectattr('short_key', 'in', given.keys() | list)
+         | items2dict(key_name='key', value_name='default') | combine(given) }}
+  vars:
+    given: "{{ properties | default({}, true) }}"
+  no_log: true
+  when: state != 'absent'
+
 - name: Remove the VM (state absent or force)
   community.vmware.vmware_guest:
     hostname: "{{ ovf_vmw.hostname }}"
@@ -59,7 +74,7 @@
     name: "{{ vm_name }}"
     ovf: "{{ (playbook_dir ~ '/files/' ~ vm_name ~ '-ovf/' ~ vm_name ~ '.ovf') if ovf_fixed is not skipped else ovf_path }}"
     networks: "{{ networks | default({}, true) }}"
-    properties: "{{ properties | default({}, true) }}"
+    properties: "{{ ovf_vmw_properties }}"
     deployment_option: "{{ deployment_option | default(omit, true) }}"
     disk_provisioning: "{{ disk_provisioning }}"
     inject_ovf_env: "{{ inject_ovf_env }}"
