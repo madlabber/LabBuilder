@@ -15,7 +15,7 @@ configure:
 	nano vars/$$NAME.yml
 
 install:
-	@ansible-playbook install-requirements.yml -K
+	@ansible-playbook playbooks/install-requirements.yml -K
 
 lab:
 	@INV="$(word 2, $(MAKECMDGOALS))"; \
@@ -69,7 +69,7 @@ prep:
 	if [ -n "$(limit)" ]; then \
 		EXTRA_ARGS="$$EXTRA_ARGS -l $(limit)"; \
 	fi; \
-	ansible-playbook prep.yml -i inventories/$$INV.yml $$EXTRA_ARGS
+	ansible-playbook playbooks/prep.yml -i inventories/$$INV.yml $$EXTRA_ARGS
 
 post:
 	@INV="$(word 2, $(MAKECMDGOALS))"; \
@@ -85,7 +85,7 @@ post:
 	if [ -n "$(limit)" ]; then \
 		EXTRA_ARGS="$$EXTRA_ARGS -l $(limit)"; \
 	fi; \
-	ansible-playbook post.yml -i inventories/$$INV.yml $$EXTRA_ARGS
+	ansible-playbook playbooks/post.yml -i inventories/$$INV.yml $$EXTRA_ARGS
 
 graph:
 	@INV="$(word 2, $(MAKECMDGOALS))"; \

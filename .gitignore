@@ -6,6 +6,7 @@
 *.egg-info/
 .DS_Store
 .vscode/settings.json
+build/*
 diagrams/admin_vms.drawio
 diagrams/admin_vms.png
 files/*

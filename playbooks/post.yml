@@ -2,11 +2,8 @@
 - name: Configure DRS and vApp
   hosts: localhost
   gather_facts: false
-  vars_files:
-    - defaults/main.yml
-    - "{{ lookup('ansible.builtin.first_found', [secrets,  'vars/' ~ (secrets  | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/vars/' ~ (secrets  | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/' ~ (secrets  | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml'], errors='ignore') }}"
-    - "{{ lookup('ansible.builtin.first_found', [mainvars, 'vars/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/vars/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml'], errors='ignore') }}"
   vars:
+    project_root: "{{ (playbook_dir + '/..') | realpath }}"
     lab_vms: >-
       {%- set vms = [] -%}
       {%- for host in groups['all'] | difference(['localhost']) -%}
@@ -18,6 +15,23 @@
         {%- endif -%}
       {%- endfor -%}
       {{ vms | unique | list }}
+  vars_files:
+    - "{{ project_root }}/defaults/main.yml"
+    - >-
+      {{ lookup('ansible.builtin.first_found', [
+           secrets | default('', true),
+           project_root ~ '/vars/' ~ (secrets | default('', true) | basename | regex_replace('\.ya?ml$', '')) ~ '.yml',
+           project_root ~ '/priv/vars/' ~ (secrets | default('', true) | basename | regex_replace('\.ya?ml$', '')) ~ '.yml',
+           project_root ~ '/priv/' ~ (secrets | default('', true) | basename | regex_replace('\.ya?ml$', '')) ~ '.yml'
+         ], errors='ignore') }}
+    - >-
+      {{ lookup('ansible.builtin.first_found', [
+           mainvars | default('', true),
+           project_root ~ '/vars/' ~ (mainvars | default('', true) | basename | regex_replace('\.ya?ml$', '')) ~ '.yml',
+           project_root ~ '/priv/vars/' ~ (mainvars | default('', true) | basename | regex_replace('\.ya?ml$', '')) ~ '.yml',
+           project_root ~ '/priv/' ~ (mainvars | default('', true) | basename | regex_replace('\.ya?ml$', '')) ~ '.yml'
+         ], errors='ignore') }}
+
 
   tasks:
     - block:
