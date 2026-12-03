@@ -101,11 +101,11 @@
     {{ workspace }}/
   delegate_to: localhost
 
-# - name: Clean up local staging area
-#   ansible.builtin.file:
-#     path: "{{workspace}}"
-#     state: absent
-#   delegate_to: localhost
+- name: Clean up local staging area
+  ansible.builtin.file:
+    path: "{{workspace}}"
+    state: absent
+  delegate_to: localhost
 
 - name: Update ISO pointer fact for subsequent installation steps
   set_fact:
