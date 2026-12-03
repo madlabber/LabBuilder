@@ -4,7 +4,8 @@
   gather_facts: false
   vars_files:
     - defaults/main.yml
-    - "{{ lookup('ansible.builtin.first_found', [mainvars, 'vars/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/vars/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml']) }}"
+    - "{{ lookup('ansible.builtin.first_found', [secrets,  'vars/' ~ (secrets  | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/vars/' ~ (secrets  | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/' ~ (secrets  | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml'], errors='ignore') }}"
+    - "{{ lookup('ansible.builtin.first_found', [mainvars, 'vars/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/vars/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml'], errors='ignore') }}"
   tasks:
   - name: set vmw vars
     set_fact:
@@ -307,7 +308,7 @@
       junction_path: "/{{ ontap_vol_labs }}/{{ lab_vm_datastore }}"
       vserver: "{{ ontap_svm_name }}"
       hostname: "{{ ontap_address }}"
-      username: admin
+      username: "{{ ontap_username | default('admin') }}"
       password: "{{ ontap_password }}"
       https: true
       validate_certs: false

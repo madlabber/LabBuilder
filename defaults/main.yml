@@ -3,4 +3,4 @@
 mainvars: vars/main.yml
 
 # Credentials can be stored here:
-credentials: vars/credentials.yml
+secrets: vars/secrets.yml
