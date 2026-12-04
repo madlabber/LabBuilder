@@ -38,7 +38,12 @@ esxi_password: P@ssw0rd
 vm_datastore: "datastore1"
 
 ## Default datastore for ISO files
-iso_datastore: "ISOs"
+iso_datastore: "datastore1"
+
+## By default, each lab blueprint defines a unique per-lab datastore, typically an NFS mounted volume.
+## To overide blueprint level per lab datastores, set this option:
+## Datastore override for lab VMs
+# lab_vm_datastore: "datastore1"
 
 ## Default vswitch for new portgroups
 esxi_vswitch: "vSwitch1"
