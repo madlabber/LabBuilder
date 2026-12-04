@@ -1,0 +1,165 @@
+# NetApp Console POC on vSphere 8: lab_vsphere8 with one ESXi host, plus the NetApp Console
+# (local, 5.1.0) beside the ONTAP 9.19.1 HA pair. vc01 gets a datacenter and cluster with esx01, set
+# up through the lab runner (ansible). The Console is deployed from its OVA by
+# roles/deploy_ovf_generic (the "Deploy OVF files" play), with its network settings as OVF properties.
+#
+# The gateway forwards only RDP (<wan>:3389) to the desktop (Chrome, PuTTY sessions for every lab
+# host). From there, https://console/ is the NetApp Console.
+all:
+  hosts:
+  vars:
+    lab_name: "{{ (ansible_inventory_sources[0] | basename | splitext)[0] }}"
+    lab_prefix: "{{ lab_name }}_"
+    lab_password: "{{ default_lab_password }}"
+    lab_vm_datastore: "{{ lab_name }}"
+    lab_wan_portgroup: "{{ vm_network }}"
+    lab_lan1_portgroup: "{{ lab_name }}_net1"
+    lab_lan2_portgroup: "{{ lab_name }}_net2"
+    lab_lan1_netmask_cidr: "24"
+    lab_lan1_netmask: "255.255.255.0"
+    lab_lan1_gateway: "192.168.0.1"
+    lab_lan1_dns_ip: "192.168.0.21"
+    lab_domain_name:   "lab.test"
+    lab_domain_controller: "dc01"
+    lab_runner_hostname: "linux1"   # the lab runner (roles/configure_runner): the gateway forwards SSH to it
+  children:
+    pfsense:
+      hosts:
+        gateway:
+          ip_address:   192.168.0.1
+          rdp_jumphost: 192.168.0.20
+          interfaces:
+            wan:  "{{lab_wan_portgroup}}"
+            lan:  "{{lab_lan1_portgroup}}"
+            opt1: "{{lab_lan2_portgroup}}"
+          lan:
+            address:      192.168.0.1
+            netmask_cidr: 24
+            domain:       "{{lab_domain_name}}"
+            dns_server:   192.168.0.21
+            dhcp_start:   192.168.0.150
+            dhcp_end:     192.168.0.200
+          opt1:
+            address:      192.168.10.1
+            netmask_cidr: 24
+            dhcp_start:   192.168.10.100
+            dhcp_end:     192.168.10.200
+
+    dc:
+      hosts:
+        dc01:
+          version: "Server2022eval"
+          ip_address: 192.168.0.21
+
+    winservers:
+      hosts:
+        desktop:
+          version: "Server2022eval"
+          ip_address: 192.168.0.20
+          join_domain: true
+          vm_memory_mb: 4096
+          vm_num_cpus: 2
+          extra_files_urls:
+            - https://dl.google.com/chrome/install/googlechromestandaloneenterprise64.msi
+            - http://the.earth.li/~sgtatham/putty/0.83/w64/putty-64bit-0.83-installer.msi
+          extra_commands:
+            # PuTTY: wait for the install to finish, and find the MSI by pattern
+            # (the config ISO renames putty-64bit-0.83-installer.msi to PUTTY_64BIT_0_83_INSTALLER.MSI)
+            - |
+              Start-Sleep 60    # let Windows settle after the domain-join reboot
+              $msi = (Get-Item E:\files\putty*.msi).FullName
+              Start-Process msiexec.exe -Wait -ArgumentList "/i $msi /qn /l*v C:\putty-install.log"
+            - Start-Process msiexec.exe -Wait -ArgumentList '/i E:\files\googlechromestandaloneenterprise64.msi /qn /l*v C:\chrome-install.log'
+
+            # PuTTY sessions for every user: saved once to a .reg file, which Windows
+            # imports now and again each time any user signs in
+            - |
+              $sessions = [ordered]@{
+                'esx01'     = '192.168.0.51'
+                'vc01'      = '192.168.0.50'
+                'ontap9'    = '192.168.0.90'
+                'ontap9-01' = '192.168.0.91'
+                'ontap9-02' = '192.168.0.92'
+                'ansible'   = '192.168.0.22'
+                'console'   = '192.168.0.28'
+              }
+              $reg = "Windows Registry Editor Version 5.00`r`n"
+              foreach ($name in $sessions.Keys) {
+                $reg += "`r`n[HKEY_CURRENT_USER\Software\SimonTatham\PuTTY\Sessions\$name]`r`n"
+                $reg += "`"HostName`"=`"$($sessions[$name])`"`r`n"
+                $reg += "`"PortNumber`"=dword:00000016`r`n"    # 0x16 = port 22
+                $reg += "`"Protocol`"=`"ssh`"`r`n"
+              }
+              Set-Content -Path C:\ProgramData\putty-sessions.reg -Value $reg -Encoding Unicode
+              New-ItemProperty -Path HKLM:\Software\Microsoft\Windows\CurrentVersion\Run -Name PuTTYSessions `
+                -Value 'reg.exe import C:\ProgramData\putty-sessions.reg' -Force | Out-Null
+              reg.exe import C:\ProgramData\putty-sessions.reg 
+
+    vsims:
+      hosts:
+        cluster1-01:
+          partner:      "cluster1-02"
+          cluster_name: "cluster1"
+          cluster_mgmt_ip: 192.168.0.110
+          ip_address:      192.168.0.111
+          partner_ip:      192.168.0.112
+          extra_commands:
+            - sleep 180 # give nodes time to join
+            - storage disk assign -node cluster1-01 -auto
+            - storage disk assign -node cluster1-02 -auto
+            - storage aggregate auto-provision -nodes cluster1-01,cluster1-02 -skip-confirmation
+            - cluster ha modify -configured true
+        cluster2-01:
+          partner:      "cluster2-02"
+          cluster_name: "cluster2"
+          cluster_mgmt_ip: 192.168.0.120
+          ip_address:      192.168.0.121
+          partner_ip:      192.168.0.122
+          extra_commands:
+            - sleep 180 # give nodes time to join
+            - storage disk assign -node cluster2-01 -auto
+            - storage disk assign -node cluster2-02 -auto
+            - storage aggregate auto-provision -nodes cluster2-01,cluster2-02 -skip-confirmation
+            - cluster ha modify -configured true
+      vars:
+          ovf_version:  "9.19.1"
+          disk_model: "vscsi"
+          shelf0_disk_size: 16384
+          shelf0_disk_count: 12
+          shelf1_disk_size: 16384
+          shelf1_disk_count: 12
+          fake_ssd_disk_size: 16384
+          adp_enabled: "true"
+
+    centos:
+      hosts:
+        linux1:
+          ip_address: 192.168.0.22
+          distro: "alma"
+          version: "9"
+          install_xrdp: true
+          install_ansible: true
+          vm_memory_mb: 2048
+          vm_num_cpus: 2
+          vm_disk_gb: 80
+
+    # NetApp Console (local) from its OVA (roles/deploy_ovf_generic). Its first boot checks that the
+    # search domain exists on the DNS server, so it uses the lab's domain on dc01. The small
+    # deployment option needs 12 vCPUs and 48 GB of memory.
+    ovf:
+      hosts:
+        console:
+          ip_address: 192.168.0.28
+          ovf_file: files/netapp-console-local-release-5.1.0.ova
+          ovf_deployment_option: small
+          ovf_networks:
+            nat: "{{ lab_lan1_portgroup }}"
+          ovf_properties:
+            bxpplatform.hostName: console
+            bxpplatform.ipAddress: 192.168.0.28
+            bxpplatform.netMask: "{{ lab_lan1_netmask }}"
+            bxpplatform.gateway: "{{ lab_lan1_gateway }}"
+            bxpplatform.primaryDNS: "{{ lab_lan1_dns_ip }}"
+            bxpplatform.searchDomains: "{{ lab_domain_name }}"
+            bxpplatform.vappliance.ntp.servers: "{{ lab_lan1_dns_ip }}"
+            bxpplatform.maint.passwd: "{{ lab_password }}"

@@ -24,6 +24,7 @@ all:
             dns_server:   192.168.0.11
             dhcp_start:   192.168.0.150
             dhcp_end:     192.168.0.200
+          rdp_jumphost:   192.168.0.12
           nat_rules:
           - name: "RDP to Jumphost"
             external_port: "3389"
