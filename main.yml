@@ -74,7 +74,8 @@
 
 # DNS: the lab's records (every host, each ONTAP cluster and HA partner, extra_dns_records), a
 # reverse zone and a forwarder, set up once on the lab's DNS server, right after the DC is built
-# (roles/configure_dns). Problems are warnings: the lab goes on.
+# (roles/configure_dns). Problems are warnings: the lab goes on. Skipped when tearing a lab down
+# (state=absent): its DC is gone by then, and each step only retried against it.
 - name: Configure DNS
   hosts: all
   gather_facts: false
@@ -85,7 +86,9 @@
   tasks:
     - include_role:
         name: configure_dns
-      when: inventory_hostname == ansible_play_hosts_all[0]
+      when:
+        - inventory_hostname == ansible_play_hosts_all[0]
+        - state | default('present') != 'absent'
 
 # Nutanix runs before the Windows servers: it writes the lab guide that a
 # Windows VM can pick up through extra_files (see inventories/lab_nutanix.yml)
