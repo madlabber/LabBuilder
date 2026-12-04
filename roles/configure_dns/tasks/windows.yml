@@ -47,6 +47,19 @@
              | selectattr('name', 'eq', (lab_prefix | default('') ~ dns_server) | replace('_', '-'))
              | map(attribute='vmid') | first }}
 
+# Through VMware Tools or the Proxmox guest agent each script is a new logon. When the previous one
+# logs off, Windows force-unloads the Administrator's registry hive while WMI still holds it, and the
+# next DnsServer cmdlet (CIM) fails with CimJob_BrokenCimSession ("registry key that has been marked
+# for deletion"): 6 of 8 back-to-back calls on a lab DC. The "do not forcefully unload the user
+# registry at user logoff" policy stops that at once, no reboot (8 of 8 then worked). reg.exe isn't CIM.
+- name: Keep the user registry loaded at logoff (DisableForceUnload)
+  ansible.builtin.include_tasks: "run_ps/{{ dns_via }}.yml"
+  vars:
+    dns_ps_label: "DisableForceUnload policy"
+    dns_ps_until_ok: true
+    dns_ps: >-
+      & reg.exe add 'HKLM\SOFTWARE\Policies\Microsoft\Windows\System' /v DisableForceUnload /t REG_DWORD /d 1 /f | Out-Null; exit $LASTEXITCODE
+
 # The lab network's reverse zone, then any in dns_reverse_zones. Retried until it works: right after
 # the DC is promoted, AD-integrated DNS may not take a new zone yet. WIN32 9609: the zone exists already.
 - name: Add the reverse lookup zones
