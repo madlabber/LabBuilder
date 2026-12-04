@@ -22,12 +22,12 @@ Role Variables
 | vcenter_username        | yes      |                   | "administrator@vsphere.local" | A vcenter username with rights to deploy the OVA                       |
 | vcenter_password        | yes      |                   | "ChangeMe2!"                  | The password for the vcenter user                                      |
 | vcenter_datacenter      | yes      |                   | "Datacenter 1"                | vCenter datacenter where the node will be deployed                     |
-| ovf_version             | no       | "11.5.0"          | "11.5.0"                      | The StorageGrid OVF version                                            |
+| ovf_version             | no       | "12.0.0"          | "12.0.0"                      | The StorageGrid OVF version                                            |
 | ovf_location            | no       |                   | "/files/sgws/vsphere_ovf"     | optional explicit path to the folder containing the OVF files          |
 | vm_num_cpus             | no       | "8"               | "4"                           | optional override for the number of vCPUs                              |
 | vm_memory_mb            | no       | "24576"           | "12288"                       | optional override for the virtual memory size in MB                    |
 | storage_disk_size       | no       | "4096"            | "200"                         | optional override for the storage node's data disk size in GB          |
-| node_type               | no       | "VM_Storage_Node" | "VM_Storage_Node"             | "VM_Admin_Node","VM_Storage_Node", "VM_API_Gateway", "VM_Archive_Node" |
+| node_type               | no       | "VM_Storage_Node" | "VM_Storage_Node"             | "VM_Admin_Node","VM_Storage_Node", "VM_API_Gateway" (no Archive in 12.0)|
 | admin_role              | no       | "Primary"         | ""                            | Admin role for admin nodes. Options are: "Primary", "Non-Primary"      |
 | admin_ip                | yes      |                   | "192.168.0.110"               | The IP address of the grid's admin node                                |
 | grid_network_name       | yes      |                   | "VM Network"                  | the VMware portgroup name for the grid network                         |
