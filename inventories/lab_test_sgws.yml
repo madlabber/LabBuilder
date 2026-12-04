@@ -1,8 +1,8 @@
 # StorageGRID 12.0 test lab: a primary admin node, a gateway node and three storage nodes, deployed
-# from the StorageGRID archive's OVFs (roles/deploy_ovf_storagegrid) at their default sizes
-# (8 vCPUs, 24 GB each), then installed as one grid through the lab runner (roles/configure_storagegrid).
-# dc01 gives the grid DNS and NTP. Needs files/StorageGRID-Webscale-12.0.0/vsphere (the unpacked
-# VMware archive).
+# from the StorageGRID archive's OVFs (roles/deploy_ovf_storagegrid) at 4 vCPUs and 16 GB each (the
+# OVF's default is 8 and 24 GB), then installed as one grid through the lab runner
+# (roles/configure_storagegrid). dc01 gives the grid DNS; the lab gateway gives it NTP. Needs
+# files/StorageGRID-Webscale-12.0.0/vsphere (the unpacked VMware archive).
 #
 # The gateway forwards only RDP (<wan>:3389) to the desktop (Chrome, PuTTY sessions for every lab
 # host). From there, https://sgws-admin/ is the Grid Manager (root, the lab password).
