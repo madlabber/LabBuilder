@@ -425,7 +425,7 @@ def generate_diagram(yaml_path: Path, out_dir: Path, icons_dir: Path):
                 t_icon = "aiqum"
             else:
                 disp = hname
-                t_icon = "ova"
+                t_icon = "gui"
             b_icon = "ova"
             if grp_name == "aiqum" and merged.get("install_file"):
                 # AIQUM on Linux (roles/configure_aiqum): the OS icon, as for other Linux VMs
