@@ -72,6 +72,22 @@
       try { Set-DnsServerForwarder -IPAddress {{ dns_forwarder }} -UseRootHint $true -ErrorAction Stop; Clear-DnsServerCache -Force }
       catch { Write-Output $_.Exception.Message; exit 1 }; exit 0
 
+# The DC is the domain's time source. On its own clock (refid LOCL) it reports a root dispersion of
+# about 10 s, which chrony (StorageGRID, Linux VMs) rejects. Not on a stage 2 lab's outer DC.
+- name: Take the DC's time from {{ dc_ntp_servers | join(', ') }}
+  ansible.builtin.include_tasks: "run_ps/{{ dns_via }}.yml"
+  vars:
+    dns_ps_label: "time source {{ dc_ntp_servers | join(', ') }}"
+    dns_ps_until_ok: true
+    dns_ps: >-
+      $p = '{{ dc_ntp_servers | map('regex_replace', '$', ',0x8') | join(' ') }}';
+      w32tm /config /manualpeerlist:$p /syncfromflags:manual /reliable:yes /update | Out-Null;
+      if ($LASTEXITCODE -ne 0) { Write-Output 'w32tm /config failed'; exit 1 };
+      Restart-Service w32time -ErrorAction Stop; w32tm /resync /rediscover | Out-Null; exit 0
+  when:
+    - dns_server != ''
+    - dc_ntp_servers | length > 0
+
 # A and PTR records. The A record is replaced, so a rerun also adds a missing PTR.
 # WIN32 9715: the A record was added but its PTR exists, which is fine.
 - name: Add the A and PTR records
