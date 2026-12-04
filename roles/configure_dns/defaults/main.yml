@@ -18,6 +18,11 @@ dns_network: "{{ (lab_lan1_gateway ~ '/' ~ lab_lan1_netmask_cidr) | ansible.util
 dns_reverse_zones: []                                       # more reverse zones, e.g. [ 192.168.10.0/24 ]
 dns_forwarder: "{{ lab_lan1_gateway }}"                     # outside lookups go to the lab gateway
 
+# Where the lab's DC (the domain's time source) gets its time. The lab gateway (pfSense) by default:
+# left alone, the DC runs on its own clock, which NTP clients such as StorageGRID reject. Set it to
+# e.g. [ pool.ntp.org ] for an outside source, or [] to leave the DC as it is. Only a DC in this lab.
+dc_ntp_servers: ["{{ lab_lan1_gateway }}"]
+
 # Records: every host with an ip_address, each ONTAP cluster name (cluster_name ->
 # cluster_mgmt_ip), each HA partner (partner -> partner_ip), and any extra_dns_records on
 # a host, e.g. extra_dns_records: [ { name: vme, ip: 192.168.0.30 } ] for VMs no play builds.
