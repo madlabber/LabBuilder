@@ -223,5 +223,5 @@ all:
             bxpplatform.gateway: "{{ lab_lan1_gateway }}"
             bxpplatform.primaryDNS: "{{ lab_lan1_dns_ip }}"
             bxpplatform.searchDomains: "{{ lab_domain_name }}"
-            bxpplatform.vappliance.ntp.servers: "{{ lab_lan1_gateway }}"
+            bxpplatform.vappliance.ntp.servers: "{{ lab_lan1_dns_ip }}"
             bxpplatform.maint.passwd: "{{ lab_password }}"

@@ -134,11 +134,13 @@ all:
           vm_num_cpus: 2
           vm_disk_gb: 80
 
-    # StorageGRID: the OVF's default size for every node (8 vCPUs, 24 GB); the storage nodes keep
-    # three 4 TB thin RangeDB disks. Configure StorageGRID installs them as one grid at site "lab".
+    # StorageGRID: every node at 4 vCPUs and 16 GB (the OVF's default is 8 and 24 GB); the storage
+    # nodes keep three 4 TB thin RangeDB disks. Configure StorageGRID installs them as one grid at site "lab".
     storagegrid:
       vars:
         admin_ip: 192.168.0.170
+        vm_num_cpus: 4
+        vm_memory_mb: 16384
       hosts:
         sgws-admin:
           ip_address: 192.168.0.170
