@@ -19,3 +19,6 @@ sg_install_timeout: 7200                                            # seconds fo
 sg_api: "https://{{ ip_address }}/api/v4"                           # the Grid Manager API on the primary admin node
 sg_s3_endpoint_name: "S3"                                           # the S3 load balancer endpoint, on the gateway nodes
 sg_s3_endpoint_port: 10443
+# S3 tenant accounts, from the blueprint. Each one: name, buckets (optional), quota_gb (optional,
+# none = unlimited). Root user: the lab password, plus one S3 key in <sg_workdir>/<grid>-<tenant>.s3.
+sg_tenants: []
