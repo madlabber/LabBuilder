@@ -352,6 +352,28 @@
       - esxi_hostname|default('') != ""
       - ontap_address|default('') != ""
 
+  # The datastore is mounted on each ESXi host directly, and vCenter lists it a little later. A build
+  # started right after prep failed in its first task with "Unable to find the datastore", 13 s after
+  # the mount. So prep ends only once vCenter has it, accessible.
+  - name: Wait for vCenter to list the lab datastore ({{ lab_vm_datastore }})
+    community.vmware.vmware_datastore_info:
+      hostname: "{{ vcenter_address }}"
+      username: "{{ vcenter_username }}"
+      password: "{{ vcenter_password }}"
+      validate_certs: false
+      datacenter: "{{ vcenter_datacenter }}"
+      name: "{{ lab_vm_datastore }}"
+    delegate_to: localhost
+    register: lab_datastore_info
+    until: lab_datastore_info.datastores | default([]) | selectattr('accessible') | list | length > 0
+    retries: 30
+    delay: 10
+    when:
+      - host_type == 'vmw'
+      - esxi_hostname|default('') != ""
+      - ontap_address|default('') != ""
+      - vcenter_address|default('') != ""
+
 # Handle PVE lab datastore creation
 # (from ONTAP, like the VMware steps above; without ONTAP, vm_datastore is existing Proxmox storage)
   - name: Create Lab Datastore
