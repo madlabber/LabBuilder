@@ -2,7 +2,8 @@
 # The grid as configure-storagegrid.py (from the StorageGRID archive) installs it. Every host in
 # the storagegrid group becomes a node of one site; its name is its inventory name.
 sg_version: "{{ ovf_version | default('12.0.0') }}"
-sg_files: "{{ playbook_dir }}/files/StorageGRID-Webscale-{{ sg_version }}/vsphere"   # the unpacked archive
+# the unpacked archive: VMware's, or on Proxmox the RPM one (unpacked by deploy_ovf_storagegrid)
+sg_files: "{{ playbook_dir }}/files/StorageGRID-Webscale-{{ sg_version }}/{{ 'rpms' if pve_address | default('') != '' else 'vsphere' }}"
 sg_license_file: "{{ sg_files }}/NLF000000.txt"                     # the eval license in the archive
 sg_grid_name: "{{ lab_name }}"
 sg_site_name: "lab"

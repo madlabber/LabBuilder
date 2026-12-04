@@ -16,11 +16,13 @@
     - host_type == "vmw"
     - vcenter_address | default('') == ''
 
+# A lab with a runner falls back to it at once. Without one (stage 2 runs here, inside the lab) the
+# admin node may still be starting, so wait for it (sg_admin_wait).
 - name: Check whether the admin node answers from here ({{ ip_address }}:443)
   ansible.builtin.wait_for:
     host: "{{ ip_address }}"
     port: 443
-    timeout: 3
+    timeout: "{{ 3 if lab_runner_hostname | default('') != '' else sg_admin_wait | int * 60 }}"
   delegate_to: localhost
   register: sg_direct
   ignore_errors: true
