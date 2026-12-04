@@ -78,6 +78,8 @@
 # sometimes all fail for a while with CimJob_BrokenCimSession ("registry key that has been marked
 # for deletion"), as each guest operation logs on again and the Administrator profile is unloaded
 # under WMI. A later call works. Names that fail are logged with their error on the DNS server.
+# A name that moved leaves a PTR at its old address, which the A record no longer shows: so any PTR
+# (in any reverse zone on the server) that names one of these hosts at another address is removed.
 - name: Add the A and PTR records
   ansible.builtin.include_tasks: "run_ps/{{ dns_via }}.yml"
   vars:
@@ -86,7 +88,17 @@
     # PowerShell rows: @('name','ip'),...
     dns_rows: "{% for r in batch %}@('{{ r.name }}','{{ r.ip }}'){{ '' if loop.last else ',' }}{% endfor %}"
     dns_ps: >-
-      $f = @(); foreach ($r in @({{ dns_rows }})) {
+      $f = @(); $p = @(); $log = 'C:\Windows\Temp\labbuilder-dns-records.log';
+      try { foreach ($z in (Get-DnsServerZone -ErrorAction Stop | Where-Object { $_.IsReverseLookupZone -and -not $_.IsAutoCreated })) {
+      foreach ($x in (Get-DnsServerResourceRecord -ZoneName $z.ZoneName -RRType Ptr -ErrorAction Stop)) {
+      $ip = (($x.HostName + '.' + $z.ZoneName) -replace '\.in-addr\.arpa$', '').Split('.'); [array]::Reverse($ip);
+      $p += [pscustomobject]@{ Zone = $z.ZoneName; Rec = $x; Ip = ($ip -join '.'); Name = $x.RecordData.PtrDomainName.TrimEnd('.').ToLower() } } } }
+      catch { $f += ('PTR list (' + $_.FullyQualifiedErrorId + ')') };
+      foreach ($r in @({{ dns_rows }})) {
+      $n = ($r[0] + '.{{ dns_zone }}').ToLower();
+      foreach ($q in ($p | Where-Object { $_.Name -eq $n -and $_.Ip -ne $r[1] })) {
+      try { Remove-DnsServerResourceRecord -ZoneName $q.Zone -InputObject $q.Rec -Force -ErrorAction Stop; Add-Content $log ((Get-Date -Format s) + ' removed old PTR ' + $q.Ip + ' -> ' + $n) }
+      catch { $f += ($q.Ip + ' PTR (' + $_.FullyQualifiedErrorId + ')') } };
       Remove-DnsServerResourceRecord -ZoneName {{ dns_zone }} -RRType A -Name $r[0] -Force -ErrorAction SilentlyContinue;
       try { Add-DnsServerResourceRecordA -Name $r[0] -ZoneName {{ dns_zone }} -AllowUpdateAny -IPv4Address $r[1] -CreatePtr -TimeToLive 01:00:00 -ErrorAction Stop }
       catch { if ($_.FullyQualifiedErrorId -notmatch 'WIN32 9715') { $f += ($r[0] + ' (' + $_.FullyQualifiedErrorId + ')') } } };
