@@ -74,19 +74,23 @@
 
 # A and PTR records. The A record is replaced, so a rerun also adds a missing PTR.
 # WIN32 9715: the A record was added but its PTR exists, which is fine.
+# Retried until it works, like the zone and forwarder: through VMware Tools, the DNS cmdlets (CIM)
+# sometimes all fail for a while with CimJob_BrokenCimSession ("registry key that has been marked
+# for deletion"), as each guest operation logs on again and the Administrator profile is unloaded
+# under WMI. A later call works. Names that fail are logged with their error on the DNS server.
 - name: Add the A and PTR records
   ansible.builtin.include_tasks: "run_ps/{{ dns_via }}.yml"
   vars:
     dns_ps_label: "records {{ batch | map(attribute='name') | join(', ') }}"
-    dns_ps_until_ok: false
+    dns_ps_until_ok: true
     # PowerShell rows: @('name','ip'),...
     dns_rows: "{% for r in batch %}@('{{ r.name }}','{{ r.ip }}'){{ '' if loop.last else ',' }}{% endfor %}"
     dns_ps: >-
       $f = @(); foreach ($r in @({{ dns_rows }})) {
       Remove-DnsServerResourceRecord -ZoneName {{ dns_zone }} -RRType A -Name $r[0] -Force -ErrorAction SilentlyContinue;
       try { Add-DnsServerResourceRecordA -Name $r[0] -ZoneName {{ dns_zone }} -AllowUpdateAny -IPv4Address $r[1] -CreatePtr -TimeToLive 01:00:00 -ErrorAction Stop }
-      catch { if ($_.FullyQualifiedErrorId -notmatch 'WIN32 9715') { $f += $r[0] } } };
-      if ($f) { Write-Output ('not added: ' + ($f -join ', ')) }; exit $f.Count
+      catch { if ($_.FullyQualifiedErrorId -notmatch 'WIN32 9715') { $f += ($r[0] + ' (' + $_.FullyQualifiedErrorId + ')') } } };
+      if ($f) { $o = 'not added: ' + ($f -join ', '); Add-Content C:\Windows\Temp\labbuilder-dns-records.log ((Get-Date -Format s) + ' ' + $o); Write-Output $o }; exit $f.Count
   loop: "{{ dns_records | batch(dns_records_per_call | int) | list }}"
   loop_control:
     loop_var: batch
@@ -115,5 +119,5 @@
 
 - name: DNS problems on {{ dns_server_name }} (not fatal; the lab goes on)
   ansible.builtin.debug:
-    msg: "{{ ['WARNING: DNS on ' ~ dns_server_name ~ ' is incomplete. Missing names are listed in C:\\Windows\\Temp\\labbuilder-dns.txt on it.'] + dns_warnings }}"
+    msg: "{{ ['WARNING: DNS on ' ~ dns_server_name ~ ' is incomplete. Missing names are listed in C:\\Windows\\Temp\\labbuilder-dns.txt on it, records it would not add (and why) in C:\\Windows\\Temp\\labbuilder-dns-records.log.'] + dns_warnings }}"
   when: dns_warnings | length > 0
