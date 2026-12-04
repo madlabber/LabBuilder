@@ -27,13 +27,13 @@
 - name: remove if absent or forced
   include_tasks: pve/absent.yml 
   when: 
-    - state == "absent" or state == "force"
+    - state | default('present') in ['absent', 'force']
     - pve_address|default('') != ''
 
 - name: remove if absent or forced
   include_tasks: vmw/absent.yml 
   when: 
-    - state == "absent" or state == "force"
+    - state | default('present') in ['absent', 'force']
     - pve_address|default('') == ''
 
 # PVE isn't supported so exit now for this host
@@ -133,7 +133,10 @@
     disk_provisioning: thin
     power_on: no
     wait_for_ip_address: false
-    networks: "{u'Grid Network':u'{{ grid_network_name }}',u'Admin Network':u'{{ admin_network_name }}',u'Client Network':u'{{ client_network_name }}' }"
+    networks:
+      Grid Network: '{{ grid_network_name }}'
+      Admin Network: '{{ admin_network_name }}'
+      Client Network: '{{ client_network_name }}'
     inject_ovf_env: true
     properties:
 

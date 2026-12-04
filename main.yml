@@ -619,6 +619,23 @@
         - state | default('present') != 'absent'
         - inventory_hostname == lab_runner_hostname | default('')
 
+# StorageGRID: installs the grid (license, site, NTP/DNS, nodes, provisioning) from the primary admin
+# node's installer, directly or through the lab runner (roles/configure_storagegrid)
+- name: Configure StorageGRID
+  hosts: storagegrid
+  gather_facts: false
+  vars_files:
+    - defaults/main.yml
+    - "{{ lookup('ansible.builtin.first_found', [secrets,  'vars/' ~ (secrets  | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/vars/' ~ (secrets  | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/' ~ (secrets  | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml'], errors='ignore') }}"
+    - "{{ lookup('ansible.builtin.first_found', [mainvars, 'vars/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/vars/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml'], errors='ignore') }}"
+  tasks:
+    - include_role:
+        name: configure_storagegrid
+      when:
+        - state | default('present') != 'absent'
+        - node_type | default('') == 'VM_Admin_Node'
+        - admin_role | default('Primary') == 'Primary'
+
 # vCenter: datacenters, clusters (HA and DRS) and hosts, from the datacenters list on the vcenter
 # host. Reached directly, or through the lab runner (roles/configure_vsphere).
 - name: Configure vSphere
