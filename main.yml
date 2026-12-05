@@ -9,6 +9,17 @@
     - "{{ lookup('ansible.builtin.first_found', [secrets,  'vars/' ~ (secrets  | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/vars/' ~ (secrets  | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/' ~ (secrets  | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml'], errors='ignore') }}"
     - "{{ lookup('ansible.builtin.first_found', [mainvars, 'vars/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/vars/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml'], errors='ignore') }}"
   tasks:
+    # A nested Proxmox host (stage 2) may still be installing: its build doesn't wait for the
+    # install, and the API answers only once the installed system is up.
+    - name: Wait for the Proxmox API ({{ pve_address | default('') }}:8006)
+      ansible.builtin.wait_for:
+        host: "{{ pve_address }}"
+        port: 8006
+        timeout: 1800
+      delegate_to: localhost
+      run_once: true
+      when: pve_address | default('') != ''
+
     - name: Map the lab networks to the lab bridge
       ansible.builtin.include_tasks: tasks/pve_lab_networks.yml
       when: pve_address | default('') != ''

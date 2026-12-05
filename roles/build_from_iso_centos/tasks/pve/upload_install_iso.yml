@@ -31,5 +31,8 @@
     # file into memory, and a 16 GB ISO got the controller killed (out of memory).
     ansible_remote_tmp: "{{ iso_path }}/.ansible-tmp"
     ansible_ssh_transfer_method: sftp
+  # Several VMs on one host share the ISO: one upload at a time, and after the first, copy finds the
+  # same file there and skips it (five parallel 10 GB uploads would also stage five temp copies)
+  throttle: 1
   when:
   - not install_iso_exists.stat.exists
