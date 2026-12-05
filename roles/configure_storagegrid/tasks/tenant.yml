@@ -1,0 +1,121 @@
+---
+# One entry of sg_tenants (sg_tenant): an S3 tenant account, its buckets, and an S3 access key for
+# the tenant's root user. The account's root user gets the lab password. The account is found by
+# name and the buckets by theirs, so a rerun only adds what's missing. The key is made once and
+# saved on the runner as an AWS credentials file; delete that file for a new key.
+- name: List the tenant accounts
+  ansible.builtin.uri:
+    url: "{{ sg_api }}/grid/accounts?limit=1000"
+    headers: {Authorization: "Bearer {{ sg_auth.json.data }}"}
+    validate_certs: false
+  delegate_to: "{{ sg_runner }}"
+  register: sg_accounts
+
+- name: Add the tenant account {{ sg_tenant.name }}
+  ansible.builtin.uri:
+    url: "{{ sg_api }}/grid/accounts"
+    method: POST
+    headers: {Authorization: "Bearer {{ sg_auth.json.data }}"}
+    body_format: json
+    body:
+      name: "{{ sg_tenant.name }}"
+      capabilities: [management, s3]
+      password: "{{ lab_password }}"
+      policy: >-
+        {{ {'useAccountIdentitySource': false, 'allowPlatformServices': false, 'allowComplianceMode': false}
+           | combine({'quotaObjectBytes': (sg_tenant.quota_gb | int) * 1000000000} if sg_tenant.quota_gb is defined else {}) }}
+    status_code: [200, 201]
+    validate_certs: false
+  delegate_to: "{{ sg_runner }}"
+  register: sg_account_new
+  changed_when: true
+  no_log: true
+  when: sg_accounts.json.data | selectattr('name', 'equalto', sg_tenant.name) | list | length == 0
+
+- name: Find the account's id
+  ansible.builtin.set_fact:
+    sg_account_id: >-
+      {{ sg_account_new.json.data.id if sg_account_new is changed else
+         (sg_accounts.json.data | selectattr('name', 'equalto', sg_tenant.name) | first).id }}
+
+- name: Log in to the tenant {{ sg_tenant.name }} as its root user
+  ansible.builtin.uri:
+    url: "{{ sg_api }}/authorize"
+    method: POST
+    body_format: json
+    body: {accountId: "{{ sg_account_id }}", username: root, password: "{{ lab_password }}", cookie: false, csrfToken: false}
+    validate_certs: false
+  delegate_to: "{{ sg_runner }}"
+  register: sg_tenant_auth
+  until: sg_tenant_auth is succeeded
+  retries: 10
+  delay: 15
+  no_log: true
+
+- name: List the tenant's buckets
+  ansible.builtin.uri:
+    url: "{{ sg_api }}/org/containers"
+    headers: {Authorization: "Bearer {{ sg_tenant_auth.json.data }}"}
+    validate_certs: false
+  delegate_to: "{{ sg_runner }}"
+  register: sg_buckets
+
+- name: Add the bucket
+  ansible.builtin.uri:
+    url: "{{ sg_api }}/org/containers"
+    method: POST
+    headers: {Authorization: "Bearer {{ sg_tenant_auth.json.data }}"}
+    body_format: json
+    body: {name: "{{ item }}"}
+    status_code: [200, 201]
+    validate_certs: false
+  delegate_to: "{{ sg_runner }}"
+  changed_when: true
+  loop: "{{ sg_tenant.buckets | default([]) | difference(sg_buckets.json.data | map(attribute='name') | list) }}"
+
+- name: Check for the tenant's S3 key
+  ansible.builtin.stat:
+    path: "{{ sg_tenant_keyfile }}"
+  delegate_to: "{{ sg_runner }}"
+  register: sg_keyfile
+
+- name: Make an S3 access key for the tenant's root user
+  when: not sg_keyfile.stat.exists
+  block:
+    - name: Make the key
+      ansible.builtin.uri:
+        url: "{{ sg_api }}/org/users/current-user/s3-access-keys"
+        method: POST
+        headers: {Authorization: "Bearer {{ sg_tenant_auth.json.data }}"}
+        body_format: json
+        body: {}
+        status_code: [200, 201]
+        validate_certs: false
+      delegate_to: "{{ sg_runner }}"
+      register: sg_key
+      changed_when: true
+      no_log: true
+
+    - name: Save the key to {{ sg_tenant_keyfile }}
+      ansible.builtin.copy:
+        content: |
+          # S3 key for the root user of tenant {{ sg_tenant.name }} on grid {{ sg_grid_name }}.
+          # Endpoint: https://{{ sg_s3_hosts | first }}:{{ sg_s3_endpoint_port }}/ (self-signed)
+          [{{ sg_tenant.name }}]
+          aws_access_key_id = {{ sg_key.json.data.accessKey }}
+          aws_secret_access_key = {{ sg_key.json.data.secretAccessKey }}
+        dest: "{{ sg_tenant_keyfile }}"
+        mode: "0600"
+      delegate_to: "{{ sg_runner }}"
+      no_log: true
+
+- name: Log out of the tenant
+  ansible.builtin.uri:
+    url: "{{ sg_api }}/authorize"
+    method: DELETE
+    headers: {Authorization: "Bearer {{ sg_tenant_auth.json.data }}"}
+    status_code: [200, 204]
+    validate_certs: false
+  delegate_to: "{{ sg_runner }}"
+  failed_when: false
+  no_log: true

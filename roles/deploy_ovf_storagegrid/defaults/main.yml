@@ -8,6 +8,11 @@ node_type:         "VM_Storage_Node"  # "VM_Storage_Node", "VM_Admin_Node", "VM_
 storage_disk_size: "4096" # in GB
 admin_role: Primary
 
+# Proxmox (tasks/deploy_to_pve.yml): nodes run as containers on a Linux host from the centos group
+sg_linux_host: ""                         # that host's inventory name
+sg_linux_disk: ""                         # its disk for the nodes' thin volumes (sdb); "": its one empty disk
+sg_rangedb_count: 3                       # object stores per storage node, storage_disk_size GB each (thin)
+
 vcenter_address: ""
 vcenter_username:
 vcenter_password:

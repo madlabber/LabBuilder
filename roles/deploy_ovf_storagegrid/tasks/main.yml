@@ -36,7 +36,7 @@
     - state | default('present') in ['absent', 'force']
     - pve_address|default('') == ''
 
-# PVE isn't supported so exit now for this host
+# Proxmox: the node runs as a container on a Linux host (deploy_to_pve.yml), which ends the play for it
 - name: deploy to proxmox
   include_tasks: deploy_to_pve.yml 
   when: pve_address|default('') != ''
