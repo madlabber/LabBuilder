@@ -101,9 +101,11 @@
   delegate_to: localhost
   changed_when: false
 
+# --copy-links: a file in files/ may be a symlink to the real one (to share big media between
+# checkouts). Sent as a link it would dangle on the runner, so send what it points to.
 - name: Copy the files stage 2 needs (rsync skips what's already there)
   ansible.builtin.command:
-    argv: "{{ ['rsync', '-a', '--partial', '-e', stage2_ssh] + stage2_files + ['root@' ~ stage2_wan ~ ':' ~ stage2_dir ~ '/files/'] }}"
+    argv: "{{ ['rsync', '-a', '--copy-links', '--partial', '-e', stage2_ssh] + stage2_files + ['root@' ~ stage2_wan ~ ':' ~ stage2_dir ~ '/files/'] }}"
   delegate_to: localhost
   changed_when: false
   when: stage2_files | length > 0
