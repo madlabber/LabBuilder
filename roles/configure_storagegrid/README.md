@@ -69,6 +69,9 @@ A grid needs at least 3 storage nodes. `inventories/lab_test_sgws.yml` is the fu
 
 Needs the unpacked VMware archive (`files/StorageGRID-Webscale-12.0.0/vsphere`, which includes
 `configure-storagegrid.py` and `NLF000000.txt`).
+On Proxmox the nodes are containers on a Linux host (see deploy_ovf_storagegrid), and the role uses
+the RPM archive instead (`files/StorageGRID-Webscale-12.0.0/rpms`). `inventories/lab_pve_sgws.yml`
+is the example; it builds the grid through stage 2.
 
 ## Rebuilding a grid
 

@@ -1,12 +1,258 @@
-- name: Warning
-  debug:
-    msg:
-      - "***************************"
-      - "** This Component is Not **"
-      - "** Supported On Proxmox  **"
-      - "***************************"
-      - "role/deploy_ovf_vcenter/tasks/deploy_to_pve.yml"
-      - ""
+---
+# Proxmox. The VMware nodes take their settings through VMware's guestinfo, which Proxmox doesn't
+# have (the image boots, but unconfigured and with no network). Here each node is a container
+# instead, from NetApp's RPM install, on a Linux VM that the blueprint builds in the centos group
+# (sg_linux_host: an Alma or RHEL 9 VM with a second, empty disk).
+#
+# On the Linux host: podman (with podman-docker, which the StorageGRID service needs), the two
+# StorageGRID RPMs, and an LVM thin pool on the empty disk. For each node: thin volumes and
+# /etc/storagegrid/nodes/<node>.conf, then the node is started. configure_storagegrid then installs
+# the grid as it does on VMware. Thin volumes are sized as on VMware and may add up to more than
+# the disk; they only use what is written.
+#
+# Tasks that change the host run one node at a time (throttle 1), since several nodes share a host.
+- name: Stop when the node has no Linux host
+  ansible.builtin.fail:
+    msg: >-
+      On Proxmox, StorageGRID nodes run on a Linux host: set sg_linux_host to a host in the centos
+      group (Alma or RHEL 9, with a second empty disk). See roles/deploy_ovf_storagegrid/README.MD.
+  when: sg_linux_host | default('') not in groups['centos'] | default([])
 
-- name: end play for this host 
+# As build_from_iso_centos's admin user, with sudo: Alma 9's sshd takes no password for root
+- name: Reach the Linux hosts
+  ansible.builtin.add_host:
+    name: "sg_linux_{{ item }}"
+    ansible_host: "{{ hostvars[item].ip_address }}"
+    ansible_user: admin
+    ansible_password: "{{ lab_password }}"
+    ansible_become: true
+    ansible_become_password: "{{ lab_password }}"
+    ansible_ssh_common_args: "-o UserKnownHostsFile=/dev/null -o StrictHostKeyChecking=no"
+  loop: "{{ groups['storagegrid'] | map('extract', hostvars, 'sg_linux_host') | select('defined') | unique }}"
+  run_once: true
+  no_log: true
+
+- name: Name this node's Linux host
+  ansible.builtin.set_fact:
+    sg_host: "sg_linux_{{ sg_linux_host }}"
+    sg_vg: "storagegrid"
+
+- name: Wait for {{ sg_linux_host }}
+  ansible.builtin.wait_for_connection:
+    timeout: 600
+  delegate_to: "{{ sg_host }}"
+
+- name: Read {{ sg_linux_host }}'s network and disk facts
+  ansible.builtin.setup:
+    gather_subset: [network, hardware]
+  delegate_to: "{{ sg_host }}"
+  delegate_facts: true
+
+# The node's grid network rides on the host's main interface (a macvlan of it, with its own MAC)
+- name: Find the host's interface
+  ansible.builtin.set_fact:
+    sg_interface: "{{ hostvars[sg_host].ansible_default_ipv4.interface }}"
+
+- name: Install podman and LVM
+  ansible.builtin.dnf:
+    name: [podman, podman-docker, lvm2]
+    state: present
+  delegate_to: "{{ sg_host }}"
+  throttle: 1
+
+# podman-docker prints a notice on every docker command unless this file exists
+- name: Quiet podman-docker
+  ansible.builtin.copy:
+    content: ""
+    dest: /etc/containers/nodocker
+    force: false
+    mode: "0644"
+  delegate_to: "{{ sg_host }}"
+  throttle: 1
+
+# The RPM archive (StorageGRID-Webscale-<version>-RPM-*.zip in files/) unpacks to
+# files/StorageGRID-Webscale-<version>/rpms
+- name: Find the RPM archive
+  ansible.builtin.set_fact:
+    sg_rpm_dir: "{{ playbook_dir }}/files/StorageGRID-Webscale-{{ ovf_version }}/rpms"
+    sg_rpm_zip: "{{ query('ansible.builtin.fileglob', playbook_dir ~ '/files/StorageGRID-Webscale-' ~ ovf_version ~ '-RPM-*.zip') | first | default('') }}"
+  run_once: true
+
+- name: Unpack the RPM archive
+  ansible.builtin.unarchive:
+    src: "{{ sg_rpm_zip }}"
+    dest: "{{ playbook_dir }}/files"
+    creates: "{{ sg_rpm_dir }}/configure-storagegrid.py"
+  delegate_to: localhost
+  run_once: true
+  when: sg_rpm_zip != ''
+
+- name: Find the RPMs
+  ansible.builtin.set_fact:
+    sg_rpms: >-
+      {{ query('ansible.builtin.fileglob', sg_rpm_dir ~ '/StorageGRID-Webscale-Images-*.rpm')
+         + query('ansible.builtin.fileglob', sg_rpm_dir ~ '/StorageGRID-Webscale-Service-*.rpm') }}
+  run_once: true
+
+- name: Stop when the RPMs are missing
+  ansible.builtin.fail:
+    msg: "No StorageGRID RPMs in {{ sg_rpm_dir }}: put StorageGRID-Webscale-{{ ovf_version }}-RPM-*.zip in files/."
+  when: sg_rpms | length != 2
+  run_once: true
+
+- name: Copy the RPMs to the host
+  ansible.builtin.copy:
+    src: "{{ item }}"
+    dest: "/root/storagegrid-rpms/"
+    mode: "0644"
+  loop: "{{ sg_rpms }}"
+  delegate_to: "{{ sg_host }}"
+  throttle: 1
+
+- name: Install the RPMs
+  ansible.builtin.dnf:
+    name: "{{ sg_rpms | map('basename') | map('regex_replace', '^', '/root/storagegrid-rpms/') | list }}"
+    disable_gpg_check: true
+    state: present
+  delegate_to: "{{ sg_host }}"
+  throttle: 1
+
+# The nodes' disk: the one already in the volume group (a rerun), else sg_linux_disk, else the host's
+# one empty disk (no partitions, nothing on it). Not by name: on Proxmox the second disk was sda as
+# often as sdb.
+- name: Look for the volume group
+  ansible.builtin.command: pvs --noheadings -o pv_name -S vg_name={{ sg_vg }}
+  delegate_to: "{{ sg_host }}"
+  register: sg_pvs
+  changed_when: false
+
+- name: Pick the nodes' disk
+  ansible.builtin.set_fact:
+    sg_disk: >-
+      {{ sg_pvs.stdout | trim if sg_pvs.stdout | trim != '' else
+         ('/dev/' ~ sg_linux_disk) if sg_linux_disk != '' else
+         ('/dev/' ~ (hostvars[sg_host].ansible_devices | dict2items
+                     | rejectattr('key', 'match', '^(sr|loop|dm-|zram|nbd)')
+                     | selectattr('value.partitions', 'equalto', {})
+                     | selectattr('value.holders', 'equalto', [])
+                     | map(attribute='key') | first | default('none'))) }}
+
+- name: Stop when there is no empty disk
+  ansible.builtin.fail:
+    msg: "{{ sg_linux_host }} has no empty disk for the nodes' volumes: give it a second disk, or set sg_linux_disk."
+  when: sg_disk == '/dev/none'
+
+# Once per Linux host: the volume group and a thin pool on all of it
+- name: List the Linux hosts and their disks
+  ansible.builtin.set_fact:
+    sg_host_disks: "{{ sg_host_disks_json | from_json }}"
+  vars:
+    sg_host_disks_json: >-
+      {% set p = [] %}{% for h in ansible_play_hosts if hostvars[h].sg_host is defined %}{% set _ = p.append([hostvars[h].sg_host, hostvars[h].sg_disk]) %}{% endfor %}{{ p | unique | list | to_json }}
+  run_once: true
+
+- name: Make the volume group
+  community.general.lvg:
+    vg: "{{ sg_vg }}"
+    pvs: "{{ item.1 }}"
+  loop: "{{ sg_host_disks }}"
+  loop_control:
+    label: "{{ item.1 }} on {{ item.0 }}"
+  delegate_to: "{{ item.0 }}"
+  run_once: true
+
+- name: Make the thin pool
+  ansible.builtin.shell: >-
+    lvs {{ sg_vg }}/pool >/dev/null 2>&1 && echo present ||
+    lvcreate -y -q -l 100%FREE -T {{ sg_vg }}/pool
+  loop: "{{ sg_host_disks }}"
+  loop_control:
+    label: "{{ item.0 }}"
+  delegate_to: "{{ item.0 }}"
+  run_once: true
+  register: sg_pool
+  changed_when: "'present' not in sg_pool.stdout"
+
+# The VMware OVFs' disks: /var/local on every node; audit logs and tables on admin nodes;
+# storage_disk_size GB object stores (RangeDBs) on storage nodes, sg_rangedb_count of them
+- name: List the node's volumes
+  ansible.builtin.set_fact:
+    sg_volumes: "{{ sg_volumes_json | from_json }}"
+  vars:
+    sg_volumes_json: >-
+      {% set v = [{'key': 'VAR_LOCAL', 'lv': inventory_hostname ~ '-var-local', 'gb': 100}] %}
+      {% if node_type == 'VM_Admin_Node' %}
+      {%   set _ = v.append({'key': 'AUDIT_LOGS', 'lv': inventory_hostname ~ '-audit-logs', 'gb': 200}) %}
+      {%   set _ = v.append({'key': 'TABLES', 'lv': inventory_hostname ~ '-tables', 'gb': 200}) %}
+      {% elif node_type == 'VM_Storage_Node' %}
+      {%   for i in range(sg_rangedb_count | int) %}
+      {%     set _ = v.append({'key': 'RANGEDB_%03d' % i, 'lv': inventory_hostname ~ '-rangedb-' ~ i, 'gb': storage_disk_size | int}) %}
+      {%   endfor %}
+      {% endif %}
+      {{ v | to_json }}
+
+- name: Make the node's thin volumes
+  community.general.lvol:
+    vg: "{{ sg_vg }}"
+    lv: "{{ item.lv }}"
+    thinpool: pool
+    size: "{{ item.gb }}g"
+  loop: "{{ sg_volumes }}"
+  loop_control:
+    label: "{{ item.lv }} ({{ item.gb }} GB)"
+  delegate_to: "{{ sg_host }}"
+  throttle: 1
+
+- name: Write the node's configuration
+  ansible.builtin.copy:
+    dest: "/etc/storagegrid/nodes/{{ inventory_hostname }}.conf"
+    mode: "0644"
+    content: |
+      # {{ inventory_hostname }}, written by LabBuilder (roles/deploy_ovf_storagegrid)
+      NODE_TYPE = {{ node_type }}
+      {% if node_type == 'VM_Admin_Node' %}
+      ADMIN_ROLE = {{ admin_role }}
+      {% endif %}
+      {% if not (node_type == 'VM_Admin_Node' and admin_role == 'Primary') %}
+      ADMIN_IP = {{ admin_ip }}
+      {% endif %}
+      MAXIMUM_RAM = {{ vm_memory_mb | int }}m
+      {% for v in sg_volumes %}
+      BLOCK_DEVICE_{{ v.key }} = /dev/{{ sg_vg }}/{{ v.lv }}
+      {% endfor %}
+      GRID_NETWORK_TARGET = {{ sg_interface }}
+      GRID_NETWORK_CONFIG = STATIC
+      GRID_NETWORK_IP = {{ grid_network_ip }}
+      GRID_NETWORK_MASK = {{ grid_network_mask }}
+      GRID_NETWORK_GATEWAY = {{ grid_network_gateway }}
+  delegate_to: "{{ sg_host }}"
+  register: sg_node_conf
+
+- name: Check the node's configuration
+  ansible.builtin.command: storagegrid node validate {{ inventory_hostname }}
+  delegate_to: "{{ sg_host }}"
+  changed_when: false
+
+- name: Start the StorageGRID service
+  ansible.builtin.systemd_service:
+    name: storagegrid
+    enabled: true
+    state: started
+  delegate_to: "{{ sg_host }}"
+  throttle: 1
+
+- name: Check the node
+  ansible.builtin.command: storagegrid node status {{ inventory_hostname }}
+  delegate_to: "{{ sg_host }}"
+  register: sg_node_status
+  changed_when: false
+  failed_when: false
+
+- name: Start the node
+  ansible.builtin.command: storagegrid node start {{ inventory_hostname }}
+  delegate_to: "{{ sg_host }}"
+  when: "'Running' not in sg_node_status.stdout"
+  throttle: 1
+
+- name: The node runs on {{ sg_linux_host }}; nothing to deploy on Proxmox itself
   ansible.builtin.meta: end_host
