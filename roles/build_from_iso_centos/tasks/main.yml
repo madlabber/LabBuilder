@@ -18,10 +18,25 @@
   failed_when: false
   when: host_type == 'vmw'
 
+- name: Check whether the VM already exists (Proxmox)
+  community.proxmox.proxmox_vm_info:
+    api_user: '{{ pve_username }}@pam'
+    api_password: '{{ pve_password }}'
+    api_host: '{{ pve_address }}'
+    validate_certs: false
+    node: "{{ pve_node }}"
+    type: qemu
+    name: '{{ vm_name|replace("_", "-") }}'
+  delegate_to: localhost
+  register: existing_pve_vm
+  when: host_type == 'pve'
+
 # An installed VM is left alone: re-running the playbook doesn't rebuild it
 # (building over a running VM fails at "set guest video memory"). Use state=force to rebuild it.
 - name: Build and configure a new VM
-  when: existing_vm.instance is not defined
+  when:
+    - existing_vm.instance is not defined
+    - existing_pve_vm.proxmox_vms | default([]) | length == 0
   block:
     - name: parse networks
       include_tasks: "{{host_type}}/parse_networks.yml"
