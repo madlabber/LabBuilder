@@ -15,8 +15,9 @@ inventories/priv/*
 !inventories/priv/README.md
 priv/*
 !priv/README.md
-vars/main.yml
-vars/secrets.yml
+vars/*
+!vars/*.yml.example
+
 
 roles/build_from_iso_windows/files/Windows10eval/VMware_tools.exe
 roles/build_from_iso_windows/files/Windows10eval/VMware-tools-10.3.5-10430147-x86_64.exe
