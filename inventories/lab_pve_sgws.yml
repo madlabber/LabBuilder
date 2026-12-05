@@ -1,9 +1,9 @@
 # StorageGRID 12.0 on Proxmox, test lab: pfSense, dc01, a desktop, an Alma runner and pve01, a nested
 # Proxmox VE 9.2 host (roles/build_from_iso_proxmox, 16 vCPUs, 112 GB, one 2.6 TB thin disk).
 #
-# Stage 2 builds the grid on pve01 from inside the lab, with LabBuilder on the runner: sghost, an Alma 9
-# VM, runs the five nodes as containers (NetApp's RPM install, roles/deploy_ovf_storagegrid), and
-# configure_storagegrid installs them as one grid, as on VMware. Needs files/AlmaLinux-9.4-x86_64-dvd.iso
+# Stage 2 builds the grid on pve01 from inside the lab, with LabBuilder on the runner: five Alma 9 VMs
+# (sgh-*, .60-.64), each running one node as a container (NetApp's RPM install,
+# roles/deploy_ovf_storagegrid), and configure_storagegrid installs them as one grid, as on VMware. Needs files/AlmaLinux-9.4-x86_64-dvd.iso
 # and files/StorageGRID-Webscale-12.0.0-RPM-*.zip; stage 2 copies both to the runner.
 #
 # The gateway forwards only RDP (<wan>:3389) to the desktop, and SSH to the runner. From the desktop,
@@ -108,7 +108,11 @@ all:
               $sessions = [ordered]@{
                 'ansible'       = '192.168.0.22'
                 'pve01'         = '192.168.0.51'
-                'sghost'        = '192.168.0.60'
+                'sgh-admin'     = '192.168.0.60'
+                'sgh-storage1'  = '192.168.0.61'
+                'sgh-storage2'  = '192.168.0.62'
+                'sgh-storage3'  = '192.168.0.63'
+                'sgh-gateway'   = '192.168.0.64'
               }
               $reg = "Windows Registry Editor Version 5.00`r`n"
               foreach ($name in $sessions.Keys) {
@@ -156,7 +160,7 @@ all:
       hosts:
         ansible:
       vars:
-        stage2_wait: 10800            # 3 h: sghost's install, the 4 GB RPM, then the grid install
+        stage2_wait: 10800            # 3 h: the hosts' installs, the 4 GB RPM, then the grid install
         stage2_files:
           - "{{ playbook_dir }}/files/AlmaLinux-9.4-x86_64-dvd.iso"
           - "{{ query('ansible.builtin.fileglob', playbook_dir ~ '/files/StorageGRID-Webscale-12.0.0-RPM-*.zip') | first }}"
@@ -187,31 +191,31 @@ all:
               lab_lan1_dns_ip: "{{ lab_lan1_dns_ip }}"
               lab_domain_name: "{{ lab_domain_name }}"
             children:
-              # the nodes' Linux host: 16 vCPUs and 96 GB for five 16 GB nodes; its second, empty
-              # disk holds their thin volumes
+              # One Linux host per node, as each node is its own VM on VMware: 4 vCPUs and 18 GB (the
+              # node's 16 GB and the OS). Its second, empty disk holds the node's thin volumes.
               centos:
+                vars:
+                  distro: "alma"
+                  version: "9"
+                  install_package: "minimal-environment"
+                  vm_num_cpus: 4
+                  vm_memory_mb: 18432
                 hosts:
-                  sghost:
-                    ip_address: 192.168.0.60
-                    distro: "alma"
-                    version: "9"
-                    install_package: "minimal-environment"
-                    vm_num_cpus: 16
-                    vm_memory_mb: 98304
-                    disks:
-                      - size_gb: 64
-                      - size_gb: 2048
+                  sgh-admin:    { ip_address: 192.168.0.60, disks: [ { size_gb: 64 }, { size_gb: 512 } ] }
+                  sgh-storage1: { ip_address: 192.168.0.61, disks: [ { size_gb: 64 }, { size_gb: 1024 } ] }
+                  sgh-storage2: { ip_address: 192.168.0.62, disks: [ { size_gb: 64 }, { size_gb: 1024 } ] }
+                  sgh-storage3: { ip_address: 192.168.0.63, disks: [ { size_gb: 64 }, { size_gb: 1024 } ] }
+                  sgh-gateway:  { ip_address: 192.168.0.64, disks: [ { size_gb: 64 }, { size_gb: 256 } ] }
               storagegrid:
                 vars:
-                  sg_linux_host: sghost
                   admin_ip: 192.168.0.170
                   vm_memory_mb: 16384
                   sg_tenants:
                     - name: lab
                       buckets: [lab-bucket]
                 hosts:
-                  sgws-admin:    { ip_address: 192.168.0.170, node_type: VM_Admin_Node }
-                  sgws-storage1: { ip_address: 192.168.0.171, node_type: VM_Storage_Node }
-                  sgws-storage2: { ip_address: 192.168.0.172, node_type: VM_Storage_Node }
-                  sgws-storage3: { ip_address: 192.168.0.173, node_type: VM_Storage_Node }
-                  sgws-gateway:  { ip_address: 192.168.0.174, node_type: VM_API_Gateway }
+                  sgws-admin:    { ip_address: 192.168.0.170, node_type: VM_Admin_Node,   sg_linux_host: sgh-admin }
+                  sgws-storage1: { ip_address: 192.168.0.171, node_type: VM_Storage_Node, sg_linux_host: sgh-storage1 }
+                  sgws-storage2: { ip_address: 192.168.0.172, node_type: VM_Storage_Node, sg_linux_host: sgh-storage2 }
+                  sgws-storage3: { ip_address: 192.168.0.173, node_type: VM_Storage_Node, sg_linux_host: sgh-storage3 }
+                  sgws-gateway:  { ip_address: 192.168.0.174, node_type: VM_API_Gateway,  sg_linux_host: sgh-gateway }
