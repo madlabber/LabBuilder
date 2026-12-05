@@ -10,20 +10,6 @@
   vars:
     sg_gateways: "{{ groups['storagegrid'] | map('extract', hostvars) | selectattr('node_type', 'defined') | selectattr('node_type', 'equalto', 'VM_API_Gateway') | map(attribute='inventory_hostname') | list }}"
 
-- name: Log in to the Grid Manager API
-  ansible.builtin.uri:
-    url: "{{ sg_api }}/authorize"
-    method: POST
-    body_format: json
-    body: {username: root, password: "{{ lab_password }}", cookie: false, csrfToken: false}
-    validate_certs: false
-  delegate_to: "{{ sg_runner }}"
-  register: sg_auth
-  until: sg_auth is succeeded
-  retries: 10
-  delay: 30
-  no_log: true
-
 - name: List the load balancer endpoints
   ansible.builtin.uri:
     url: "{{ sg_api }}/private/gateway-configs"
@@ -121,14 +107,3 @@
   until: sg_s3_answer is succeeded
   retries: 20
   delay: 15
-
-- name: Log out of the Grid Manager API
-  ansible.builtin.uri:
-    url: "{{ sg_api }}/authorize"
-    method: DELETE
-    headers: {Authorization: "Bearer {{ sg_auth.json.data }}"}
-    status_code: [200, 204]
-    validate_certs: false
-  delegate_to: "{{ sg_runner }}"
-  failed_when: false
-  no_log: true
