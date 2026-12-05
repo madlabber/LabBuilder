@@ -166,7 +166,7 @@ Most components can now build on PVE hosts, with the following general exception
 | XCP-NG      | YES*   | NO      | *experimental: only 8.2.1 on vmware*
 | AIQUM       | YES    | YES     | Use install_file: (aiqum installer .zip)
 | OTS Eval    | YES    | YES     | 
-| SGWS        | YES    | NO*     | PVE: Install StorageGrid on Linux
+| SGWS        | YES    | NO*     | 12.0; grid install and S3 endpoint by configure_storagegrid. PVE: Install StorageGrid on Linux
 | VCENTER     | YES    | YES     | 
 | VSIM        | YES    | YES*    | PVE: HA pairs are rendered as non-ha nodes
 | OVF         | YES    | No      | Generic OVF deployment is not working on PVE

@@ -1,0 +1,134 @@
+---
+# An S3 load-balancer endpoint (Grid Manager > Configuration > Load balancer endpoints), through the
+# Grid Manager API as root. The API calls them gateway-configs. Pinned to the gateway nodes, or to
+# the admin node when the grid has none, with a self-signed certificate of its own. Found by name,
+# so a rerun leaves it as it is.
+- name: Pick the nodes for the S3 endpoint
+  ansible.builtin.set_fact:
+    sg_s3_hosts: "{{ sg_gateways if sg_gateways | length > 0 else [inventory_hostname] }}"
+    sg_s3_node_type: "{{ 'apiGatewayNode' if sg_gateways | length > 0 else 'adminNode' }}"
+  vars:
+    sg_gateways: "{{ groups['storagegrid'] | map('extract', hostvars) | selectattr('node_type', 'defined') | selectattr('node_type', 'equalto', 'VM_API_Gateway') | map(attribute='inventory_hostname') | list }}"
+
+- name: Log in to the Grid Manager API
+  ansible.builtin.uri:
+    url: "{{ sg_api }}/authorize"
+    method: POST
+    body_format: json
+    body: {username: root, password: "{{ lab_password }}", cookie: false, csrfToken: false}
+    validate_certs: false
+  delegate_to: "{{ sg_runner }}"
+  register: sg_auth
+  until: sg_auth is succeeded
+  retries: 10
+  delay: 30
+  no_log: true
+
+- name: List the load balancer endpoints
+  ansible.builtin.uri:
+    url: "{{ sg_api }}/private/gateway-configs"
+    headers: {Authorization: "Bearer {{ sg_auth.json.data }}"}
+    validate_certs: false
+  delegate_to: "{{ sg_runner }}"
+  register: sg_endpoints
+
+- name: Add the S3 endpoint {{ sg_s3_endpoint_name }} (port {{ sg_s3_endpoint_port }})
+  ansible.builtin.uri:
+    url: "{{ sg_api }}/private/gateway-configs"
+    method: POST
+    headers: {Authorization: "Bearer {{ sg_auth.json.data }}"}
+    body_format: json
+    body:
+      displayName: "{{ sg_s3_endpoint_name }}"
+      port: "{{ sg_s3_endpoint_port | int }}"
+      secure: true
+      enableIPv4: true
+      enableIPv6: false
+      pinTargets:
+        haGroups: []
+        nodeInterfaces: []
+        nodeTypes: ["{{ sg_s3_node_type }}"]
+    status_code: [200, 201]
+    validate_certs: false
+  delegate_to: "{{ sg_runner }}"
+  register: sg_endpoint_new
+  changed_when: true
+  when: sg_endpoints.json.data | selectattr('displayName', 'equalto', sg_s3_endpoint_name) | list | length == 0
+
+- name: Find the S3 endpoint's id
+  ansible.builtin.set_fact:
+    sg_s3_endpoint_id: >-
+      {{ sg_endpoint_new.json.data.id if sg_endpoint_new is changed else
+         (sg_endpoints.json.data | selectattr('displayName', 'equalto', sg_s3_endpoint_name) | first).id }}
+
+- name: Read the S3 endpoint's certificate setting
+  ansible.builtin.uri:
+    url: "{{ sg_api }}/private/gateway-configs/{{ sg_s3_endpoint_id }}/server-config"
+    headers: {Authorization: "Bearer {{ sg_auth.json.data }}"}
+    validate_certs: false
+  delegate_to: "{{ sg_runner }}"
+  register: sg_s3_server_config
+
+# Its own self-signed certificate, as the Grid Manager's "Generate certificate" does. An endpoint on
+# the grid's global S3 certificate gets none in 12.0 (the TLS handshake fails), until one is uploaded.
+- name: Give the S3 endpoint a certificate
+  when: sg_s3_server_config.json.data.certSource | default('unset') != 'plaintext'
+  block:
+    - name: Generate a self-signed certificate for {{ sg_s3_hosts | join(', ') }}
+      ansible.builtin.uri:
+        url: "{{ sg_api }}/private/generate-self-signed-certificate"
+        method: POST
+        headers: {Authorization: "Bearer {{ sg_auth.json.data }}"}
+        body_format: json
+        body:
+          domains: "{{ sg_s3_hosts + (sg_s3_hosts | map('regex_replace', '$', '.' ~ lab_domain_name) | list) }}"
+          ips: "{{ sg_s3_hosts | map('extract', hostvars, 'ip_address') | list }}"
+          validDays: 3650
+          includeKeyUsageExtensions: true
+        validate_certs: false
+      delegate_to: "{{ sg_runner }}"
+      register: sg_s3_cert
+      no_log: true
+
+    - name: Serve S3 on the endpoint, with that certificate
+      ansible.builtin.uri:
+        url: "{{ sg_api }}/private/gateway-configs/{{ sg_s3_endpoint_id }}/server-config"
+        method: PUT
+        headers: {Authorization: "Bearer {{ sg_auth.json.data }}"}
+        body_format: json
+        body:
+          defaultServiceType: s3
+          cacheEnabled: false
+          certSource: plaintext
+          plaintextCertData:
+            serverCertificateEncoded: "{{ sg_s3_cert.json.data.serverCertificateEncoded }}"
+            privateKeyEncoded: "{{ sg_s3_cert.json.data.privateKeyEncoded }}"
+        validate_certs: false
+      delegate_to: "{{ sg_runner }}"
+      changed_when: true
+      no_log: true
+
+# An S3 error answer proves TLS and the S3 service; an open port doesn't. Anonymous, StorageGRID
+# answers 400 InvalidRequest ("Anonymous request cannot perform service operations").
+- name: Wait for the S3 endpoint to answer
+  ansible.builtin.uri:
+    url: "https://{{ hostvars[item].ip_address }}:{{ sg_s3_endpoint_port }}/"
+    status_code: [200, 400, 403]
+    validate_certs: false
+  delegate_to: "{{ sg_runner }}"
+  loop: "{{ sg_s3_hosts }}"
+  register: sg_s3_answer
+  until: sg_s3_answer is succeeded
+  retries: 20
+  delay: 15
+
+- name: Log out of the Grid Manager API
+  ansible.builtin.uri:
+    url: "{{ sg_api }}/authorize"
+    method: DELETE
+    headers: {Authorization: "Bearer {{ sg_auth.json.data }}"}
+    status_code: [200, 204]
+    validate_certs: false
+  delegate_to: "{{ sg_runner }}"
+  failed_when: false
+  no_log: true

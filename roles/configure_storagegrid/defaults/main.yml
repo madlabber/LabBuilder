@@ -1,0 +1,21 @@
+---
+# The grid as configure-storagegrid.py (from the StorageGRID archive) installs it. Every host in
+# the storagegrid group becomes a node of one site; its name is its inventory name.
+sg_version: "{{ ovf_version | default('12.0.0') }}"
+sg_files: "{{ playbook_dir }}/files/StorageGRID-Webscale-{{ sg_version }}/vsphere"   # the unpacked archive
+sg_license_file: "{{ sg_files }}/NLF000000.txt"                     # the eval license in the archive
+sg_grid_name: "{{ lab_name }}"
+sg_site_name: "lab"
+# The lab gateway (pfSense, synced upstream). Not the DC: a Windows DC on its local clock answers with
+# a root dispersion of about 10 s, and the nodes' chrony rejects it, so the install waits for NTP forever.
+sg_ntp_servers: ["{{ lab_lan1_gateway }}"]
+sg_dns_servers: ["{{ lab_lan1_dns_ip }}"]
+sg_grid_networks: ["{{ (lab_lan1_gateway ~ '/' ~ lab_lan1_netmask_cidr) | ansible.utils.ipaddr('network/prefix') }}"]
+sg_ntp_primary_types: ["VM_Admin_Node", "VM_API_Gateway"]           # nodes that sync with sg_ntp_servers
+sg_workdir: /root/storagegrid                                       # on the lab runner: the script, its log and the recovery package
+sg_admin_wait: 60                                                   # minutes to wait for the primary admin node's installer
+sg_nodes_wait: 60                                                   # minutes to wait for the other nodes to register
+sg_install_timeout: 7200                                            # seconds for the whole install
+sg_api: "https://{{ ip_address }}/api/v4"                           # the Grid Manager API on the primary admin node
+sg_s3_endpoint_name: "S3"                                           # the S3 load balancer endpoint, on the gateway nodes
+sg_s3_endpoint_port: 10443
