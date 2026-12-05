@@ -15,94 +15,48 @@ configure:
 	nano vars/$$NAME.yml
 
 install:
-	@ansible-playbook playbooks/install.yml -K
+	@ansible-playbook playbooks/install.yml -K $(args)
+
+# Forward goals after the target and inventory as Ansible options.
+ANSIBLE_ARGS_START = $(if $(filter install,$(firstword $(MAKECMDGOALS))),2,3)
+args ?= $(wordlist $(ANSIBLE_ARGS_START),$(words $(MAKECMDGOALS)),$(MAKECMDGOALS))
+INVENTORY = $(patsubst %.yml,%,$(word 2, $(MAKECMDGOALS)))
+# Prefer inventories/ and fall back to inventories/priv/.
+INVENTORY_FILE = $(firstword $(wildcard inventories/$(INVENTORY).yml inventories/priv/$(INVENTORY).yml))
+CHECK_INVENTORY = test -n "$(INVENTORY)" && test -n "$(INVENTORY_FILE)" || { printf '%s\n' 'Inventory not found; use make <target> INVENTORY[.yml] (searched inventories/ and inventories/priv/)' >&2; exit 2; }
+ANSIBLE_LIMIT_ARGS = $(if $(limit),-l $(limit))
+ANSIBLE_COMMON_ARGS = \
+	$(if $(config),-e mainvars=$(config).yml) \
+	$(if $(datastore),-e lab_vm_datastore=$(datastore)) \
+	$(ANSIBLE_LIMIT_ARGS)
+ANSIBLE_MAIN_ARGS = $(ANSIBLE_COMMON_ARGS) \
+	$(if $(state),-e state=$(state))
 
 lab:
-	@INV="$(word 2, $(MAKECMDGOALS))"; \
-	[ -z "$$INV" ] && INV="$(firstword $(MAKECMDGOALS))"; \
-	[ "$$INV" = "lab" ] && INV="$(word 2, $(MAKECMDGOALS))"; \
-	EXTRA_ARGS=""; \
-	if [ -n "$(config)" ]; then \
-		EXTRA_ARGS="$$EXTRA_ARGS -e mainvars=$(config).yml"; \
-	fi; \
-	if [ -n "$(datastore)" ]; then \
-		EXTRA_ARGS="$$EXTRA_ARGS -e lab_vm_datastore=$(datastore)"; \
-	fi; \
-	if [ -n "$(limit)" ]; then \
-		EXTRA_ARGS="$$EXTRA_ARGS -l $(limit)"; \
-	fi; \
-	if [ -n "$(state)" ]; then \
-		EXTRA_ARGS="$$EXTRA_ARGS -e state=$(state)"; \
-	fi; \
-	ansible-playbook main.yml -i inventories/$$INV.yml $$EXTRA_ARGS
+	@$(CHECK_INVENTORY); \
+	ansible-playbook main.yml -i "$(INVENTORY_FILE)" $(ANSIBLE_MAIN_ARGS) $(args)
 
 build:
-	@INV="$(word 2, $(MAKECMDGOALS))"; \
-	[ -z "$$INV" ] && INV="$(firstword $(MAKECMDGOALS))"; \
-	[ "$$INV" = "lab" ] && INV="$(word 2, $(MAKECMDGOALS))"; \
-	EXTRA_ARGS=""; \
-	if [ -n "$(config)" ]; then \
-		EXTRA_ARGS="$$EXTRA_ARGS -e mainvars=$(config).yml"; \
-	fi; \
-	if [ -n "$(datastore)" ]; then \
-		EXTRA_ARGS="$$EXTRA_ARGS -e lab_vm_datastore=$(datastore)"; \
-	fi; \
-	if [ -n "$(limit)" ]; then \
-		EXTRA_ARGS="$$EXTRA_ARGS -l $(limit)"; \
-	fi; \
-	if [ -n "$(state)" ]; then \
-		EXTRA_ARGS="$$EXTRA_ARGS -e state=$(state)"; \
-	fi; \
-	ansible-playbook main.yml -i inventories/$$INV.yml $$EXTRA_ARGS
+	@$(CHECK_INVENTORY); \
+	ansible-playbook main.yml -i "$(INVENTORY_FILE)" $(ANSIBLE_MAIN_ARGS) $(args)
 
 prep:
-	@INV="$(word 2, $(MAKECMDGOALS))"; \
-	[ -z "$$INV" ] && INV="$(firstword $(MAKECMDGOALS))"; \
-	[ "$$INV" = "prep" ] && INV="$(word 2, $(MAKECMDGOALS))"; \
-	EXTRA_ARGS=""; \
-	if [ -n "$(config)" ]; then \
-		EXTRA_ARGS="$$EXTRA_ARGS -e mainvars=$(config).yml"; \
-	fi; \
-	if [ -n "$(datastore)" ]; then \
-		EXTRA_ARGS="$$EXTRA_ARGS -e lab_vm_datastore=$(datastore)"; \
-	fi; \
-	if [ -n "$(limit)" ]; then \
-		EXTRA_ARGS="$$EXTRA_ARGS -l $(limit)"; \
-	fi; \
-	ansible-playbook playbooks/prep.yml -i inventories/$$INV.yml $$EXTRA_ARGS
+	@$(CHECK_INVENTORY); \
+	ansible-playbook playbooks/prep.yml -i "$(INVENTORY_FILE)" $(ANSIBLE_COMMON_ARGS) $(args)
 
 post:
-	@INV="$(word 2, $(MAKECMDGOALS))"; \
-	[ -z "$$INV" ] && INV="$(firstword $(MAKECMDGOALS))"; \
-	[ "$$INV" = "prep" ] && INV="$(word 2, $(MAKECMDGOALS))"; \
-	EXTRA_ARGS=""; \
-	if [ -n "$(config)" ]; then \
-		EXTRA_ARGS="$$EXTRA_ARGS -e mainvars=$(config).yml"; \
-	fi; \
-	if [ -n "$(datastore)" ]; then \
-		EXTRA_ARGS="$$EXTRA_ARGS -e lab_vm_datastore=$(datastore)"; \
-	fi; \
-	if [ -n "$(limit)" ]; then \
-		EXTRA_ARGS="$$EXTRA_ARGS -l $(limit)"; \
-	fi; \
-	ansible-playbook playbooks/post.yml -i inventories/$$INV.yml $$EXTRA_ARGS
+	@$(CHECK_INVENTORY); \
+	ansible-playbook playbooks/post.yml -i "$(INVENTORY_FILE)" $(ANSIBLE_COMMON_ARGS) $(args)
 
 graph:
-	@INV="$(word 2, $(MAKECMDGOALS))"; \
-	[ -z "$$INV" ] && INV="$(firstword $(MAKECMDGOALS))"; \
-	[ "$$INV" = "graph" ] && INV="$(word 2, $(MAKECMDGOALS))"; \
-	EXTRA_ARGS=""; \
-	if [ -n "$(limit)" ]; then \
-		EXTRA_ARGS="$$EXTRA_ARGS -l $(limit)"; \
-	fi; \
-	ansible-inventory --graph -i inventories/$$INV.yml $$EXTRA_ARGS
+	@$(CHECK_INVENTORY); \
+	ansible-inventory --graph -i "$(INVENTORY_FILE)" $(ANSIBLE_LIMIT_ARGS)
 
 diagram:
-	@INV="$(word 2, $(MAKECMDGOALS))"; \
-	[ -z "$$INV" ] && INV="$(firstword $(MAKECMDGOALS))"; \
-	[ "$$INV" = "diagram" ] && INV="$(word 2, $(MAKECMDGOALS))"; \
+	@$(CHECK_INVENTORY); \
+	INV="$(INVENTORY)"; \
 	if [ ! -f "diagrams/$$INV.drawio" ] || [ "$(state)" = "force" ]; then \
-		./scripts/inv2drawio.py inventories/$$INV.yml; \
+		./scripts/inv2drawio.py "$(INVENTORY_FILE)"; \
 	fi; \
 	if [ ! -f "diagrams/$$INV.png" ] || [ "$(state)" = "force" ]; then \
 		./scripts/drawio2png.sh diagrams/$$INV.drawio; \
