@@ -1,0 +1,143 @@
+---
+# Installs the grid from the primary admin node's installer API with NetApp's configure-storagegrid.py:
+# license, site, NTP and DNS, passwords, the nodes, then provisioning. Run once, for the primary
+# admin node. The script runs where the admin node answers: here, or on the lab runner.
+- name: Set host_type
+  ansible.builtin.set_fact:
+    host_type: "{{ 'pve' if pve_address | default('') != '' else 'vmw' }}"
+
+- name: Map ESXi login variables
+  ansible.builtin.set_fact:
+    vcenter_address: "{{ esxi_address }}"
+    vcenter_username: "{{ esxi_username }}"
+    vcenter_password: "{{ esxi_password }}"
+    vcenter_datacenter: "ha-datacenter"
+  when:
+    - host_type == "vmw"
+    - vcenter_address | default('') == ''
+
+- name: Check whether the admin node answers from here ({{ ip_address }}:443)
+  ansible.builtin.wait_for:
+    host: "{{ ip_address }}"
+    port: 443
+    timeout: 3
+  delegate_to: localhost
+  register: sg_direct
+  ignore_errors: true
+
+- name: Run the install from here
+  ansible.builtin.set_fact:
+    sg_runner: localhost
+  when: sg_direct is succeeded
+
+- name: Find the lab runner
+  ansible.builtin.include_tasks: "{{ playbook_dir }}/tasks/lab_runner.yml"
+  when: sg_direct is failed
+
+- name: Run the install on the lab runner
+  ansible.builtin.set_fact:
+    sg_runner: lab_runner
+  when:
+    - sg_direct is failed
+    - lab_runner_name | default('') != ''
+
+- name: Stop when nothing can reach the admin node
+  ansible.builtin.fail:
+    msg: "Can't reach the admin node {{ ip_address }}: not from here, and the lab has no runner (lab_runner_hostname)."
+  when: sg_runner is not defined
+
+- name: Make the work folder ({{ sg_workdir }})
+  ansible.builtin.file:
+    path: "{{ sg_workdir }}"
+    state: directory
+    mode: "0700"
+  delegate_to: "{{ sg_runner }}"
+
+- name: Check whether this grid is already installed
+  ansible.builtin.stat:
+    path: "{{ sg_workdir }}/{{ sg_grid_name }}.installed"
+  delegate_to: "{{ sg_runner }}"
+  register: sg_installed
+
+- name: Install the grid
+  when: not sg_installed.stat.exists
+  block:
+    - name: Copy configure-storagegrid.py
+      ansible.builtin.copy:
+        src: "{{ sg_files }}/configure-storagegrid.py"
+        dest: "{{ sg_workdir }}/configure-storagegrid.py"
+        mode: "0700"
+      delegate_to: "{{ sg_runner }}"
+
+    # Nodes are keyed by their grid network address
+    - name: List the grid's nodes
+      ansible.builtin.set_fact:
+        sg_nodes: >-
+          {{ sg_nodes | default({}) | combine({(hostvars[item].ip_address | string): {
+               'nodeData': {'name': item} | combine({'ntpRole': 'primary'}
+                 if hostvars[item].node_type | default('VM_Storage_Node') in sg_ntp_primary_types else {}),
+               'siteName': sg_site_name}}) }}
+      loop: "{{ groups['storagegrid'] }}"
+
+    # The admin node's temporary installer password is its node name (the OVF's TEMPORARY_PASSWORD_TYPE default)
+    - name: Write the grid's configuration
+      ansible.builtin.copy:
+        content: "{{ sg_config | to_nice_json }}"
+        dest: "{{ sg_workdir }}/{{ sg_grid_name }}.json"
+        mode: "0600"
+      delegate_to: "{{ sg_runner }}"
+      no_log: true
+      vars:
+        sg_config:
+          primary-admin-api-address: "{{ ip_address }}"
+          temporary-installer-password: "{{ inventory_hostname }}"
+          enable-external-ssh-access: false
+          grid-details:
+            name: "{{ sg_grid_name }}"
+            license: "{{ lookup('ansible.builtin.file', sg_license_file) | b64encode }}"
+          passwords:
+            management: "{{ lab_password }}"
+            provision: "{{ lab_password }}"
+            useRandom: true
+          ntp-servers: "{{ sg_ntp_servers }}"
+          dns-servers: "{{ sg_dns_servers }}"
+          grid-networks: "{{ sg_grid_networks }}"
+          sites: [{name: "{{ sg_site_name }}"}]
+          nodes: "{{ sg_nodes }}"
+
+    # Waits for the nodes to register, approves them and provisions; then follows the install to 100%
+    - name: Install the grid with configure-storagegrid.py (up to {{ (sg_install_timeout | int / 60) | int }} minutes)
+      ansible.builtin.command:
+        cmd: >-
+          python3 configure-storagegrid.py {{ sg_grid_name }}.json --start-install
+          --admin-timeout {{ sg_admin_wait }} --timeout {{ sg_nodes_wait }}
+          --recovery-package-path {{ sg_workdir }} --logfile {{ sg_workdir }}/{{ sg_grid_name }}.log --monitor-delta
+        chdir: "{{ sg_workdir }}"
+      delegate_to: "{{ sg_runner }}"
+      async: "{{ sg_install_timeout }}"
+      poll: 60
+      register: sg_install
+
+    - name: Mark the grid installed
+      ansible.builtin.copy:
+        content: "{{ sg_install.end | default('') }}\n"
+        dest: "{{ sg_workdir }}/{{ sg_grid_name }}.installed"
+        mode: "0600"
+      delegate_to: "{{ sg_runner }}"
+
+  always:
+    - name: Remove the configuration (it holds the passwords)
+      ansible.builtin.file:
+        path: "{{ sg_workdir }}/{{ sg_grid_name }}.json"
+        state: absent
+      delegate_to: "{{ sg_runner }}"
+
+- name: Add the S3 endpoint
+  ansible.builtin.include_tasks: s3_endpoint.yml
+
+- name: The grid is installed
+  ansible.builtin.debug:
+    msg: >-
+      Grid {{ sg_grid_name }}: Grid Manager at https://{{ inventory_hostname }}/ ({{ ip_address }}), user root,
+      the lab password. S3 at https://{{ sg_s3_hosts | first }}:{{ sg_s3_endpoint_port }}/ (self-signed).
+      The recovery package is in {{ sg_workdir }} on {{ sg_runner }}.
