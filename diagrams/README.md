@@ -29,6 +29,13 @@ Diagrams in this directory are intended to be generated programmatically from An
 make diagram lab_blueprint
 ```
 
+To generate any missing diagrams, use this snipped of bash:
+```
+for file in inventories/*.yml; do
+    make diagram "$(basename "$file")"
+done
+```
+
 ### Contributing New or Updated Diagrams
 When submitting a pull request with new or updated diagrams:
 1. Remove any existing `.drawio` or `.png`.  Existing files are not overwritten by `make diagram`.
