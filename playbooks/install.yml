@@ -118,6 +118,15 @@
       become: true
       when: ansible_facts['pkg_mgr'] == "apt"
 
+    # it might need a symlink
+    - name: Create symlink for draw.io binary if it doesn't exist
+      ansible.builtin.file:
+        src: /opt/drawio/drawio
+        dest: /usr/local/bin/drawio
+        state: link
+      when: not (ansible_facts['files']['/usr/local/bin/drawio'] is defined)
+      become: true
+
     # Patch default 10s socket timeout in vmware_deploy_ovf to prevent large OVA upload timeouts
     - name: Locate community.vmware vmware_deploy_ovf module
       ansible.builtin.shell: |
