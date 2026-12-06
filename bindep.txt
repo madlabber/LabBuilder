@@ -1,0 +1,10 @@
+# bindep.txt
+curl
+mtools
+xorriso
+binutils
+xorg-x11-server-Xvfb [platform:rpm]
+qemu-img [platform:rpm]
+xvfb [platform:dpkg]
+qemu-utils [platform:dpkg]
+

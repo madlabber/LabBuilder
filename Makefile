@@ -14,8 +14,28 @@ configure:
 	fi; \
 	nano vars/$$NAME.yml
 
+# Only pass -K if we are not already root and sudo requires a password
+BECOME_FLAG := $(shell [ "$$(id -u)" -eq 0 ] || sudo -n true 2>/dev/null || echo "-K")
+
 install:
-	@ansible-playbook playbooks/install.yml -K $(args)
+	@if ! command -v ansible-playbook >/dev/null 2>&1; then \
+		echo "ansible-playbook not found; bootstrapping Python dependencies..."; \
+		if ! python3 -m pip --version >/dev/null 2>&1; then \
+			if command -v dnf >/dev/null 2>&1; then \
+				$(SUDO) dnf install -y python3-pip; \
+			elif command -v yum >/dev/null 2>&1; then \
+				$(SUDO) yum install -y python3-pip; \
+			elif command -v apt-get >/dev/null 2>&1; then \
+				$(SUDO) apt-get update && $(SUDO) apt-get install -y python3-pip; \
+			fi; \
+		fi; \
+		if [ -n "$$VIRTUAL_ENV" ]; then \
+			python3 -m pip install -e .; \
+		else \
+			$(SUDO) python3 -m pip install -e .; \
+		fi; \
+	fi; \
+	ansible-playbook playbooks/install.yml $(BECOME_FLAG) $(args)
 
 # Forward goals after the target and inventory as Ansible options.
 ANSIBLE_ARGS_START = $(if $(filter install,$(firstword $(MAKECMDGOALS))),2,3)

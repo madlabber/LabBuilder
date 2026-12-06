@@ -4,53 +4,67 @@
   gather_facts: true
   vars:
     project_root: "{{ (playbook_dir + '/..') | realpath }}"
-    sys_packages:
-      dnf:
-        - curl
-        - xorg-x11-server-Xvfb
-        - mtools
-        - qemu-img
-        - xorriso
-        - binutils
-      yum:
-        - curl
-        - xorg-x11-server-Xvfb
-        - mtools
-        - qemu-img
-        - xorriso
-        - binutils
-      apt:
-        - curl
-        - xvfb
-        - mtools
-        - qemu-utils
-        - xorriso
-        - binutils
+    ansible_python_interpreter: "{{ ansible_playbook_python }}"
 
   tasks:
-    - name: Install required OS packages via native package manager CLI
+    - name: Update apt package cache on Debian/Ubuntu
       ansible.builtin.command:
-        argv: "{{ [ansible_facts['pkg_mgr'], 'install', '-y'] + sys_packages[ansible_facts['pkg_mgr']] }}"
+        cmd: apt-get update
+      changed_when: false
       become: true
-      register: pkg_install
+      when: ansible_facts['pkg_mgr'] == 'apt'
+
+    - name: Ensure python3-pip is installed when running outside a venv
+      ansible.builtin.command:
+        argv:
+          - "{{ ansible_facts['pkg_mgr'] }}"
+          - install
+          - -y
+          - python3-pip
+      register: pip_pkg_install
       changed_when: >-
-        'Nothing to do.' not in pkg_install.stdout and
-        '0 upgraded, 0 newly installed' not in pkg_install.stdout
-      when: ansible_facts['pkg_mgr'] in sys_packages
+        'Nothing to do.' not in pip_pkg_install.stdout and
+        '0 upgraded, 0 newly installed' not in pip_pkg_install.stdout
+      become: true
+      when: ansible_playbook_python == '/usr/bin/python3'
 
     - name: Install local Python dependencies on control node
       ansible.builtin.pip:
         name: "{{ project_root }}"
         editable: true
-      delegate_to: localhost
+        extra_args: "{{ '--break-system-packages' if ansible_playbook_python == '/usr/bin/python3' else omit }}"
+      become: "{{ ansible_playbook_python == '/usr/bin/python3' }}"
+
+    - name: Check for missing system packages via bindep
+      ansible.builtin.command:
+        argv:
+          - "{{ ansible_playbook_python }}"
+          - -m
+          - bindep
+          - -b
+          - -f
+          - "{{ project_root }}/bindep.txt"
+      register: bindep_check
+      changed_when: false
+      failed_when: bindep_check.rc not in [0, 1]
+
+    - name: Install missing OS packages via native package manager CLI
+      ansible.builtin.command:
+        argv: "{{ [ansible_facts['pkg_mgr'], 'install', '-y'] + bindep_check.stdout_lines }}"
+      become: true
+      when: bindep_check.stdout_lines | length > 0
 
     - name: Install community.general
       ansible.builtin.command:
         cmd: ansible-galaxy collection install community.general
+      register: galaxy_cg
+      changed_when: "'Installing ' in galaxy_cg.stdout"
 
     - name: Install remaining collections
       ansible.builtin.command:
         cmd: "ansible-galaxy install -r {{ project_root }}/requirements.yml"
+      register: galaxy_reqs
+      changed_when: "'Installing ' in galaxy_reqs.stdout"
 
     - name: Fetch latest draw.io Desktop release metadata
       ansible.builtin.uri:
@@ -59,12 +73,12 @@
         headers:
           Accept: application/vnd.github+json
       register: drawio_release
-      when: ansible_facts['pkg_mgr'] in ["dnf", "yum"]
+      when: ansible_facts['pkg_mgr'] in ["dnf", "yum", "apt"]
 
     - name: Install draw.io Desktop x86_64 RPM
       ansible.builtin.command:
         argv:
-          - dnf
+          - "{{ ansible_facts['pkg_mgr'] }}"
           - install
           - -y
           - >-
@@ -74,10 +88,35 @@
               | map(attribute='browser_download_url')
               | first
             }}
-      register: drawio_install
-      changed_when: "'Nothing to do.' not in drawio_install.stdout"
+      register: drawio_rpm_install
+      changed_when: "'Nothing to do.' not in drawio_rpm_install.stdout"
       become: true
       when: ansible_facts['pkg_mgr'] in ["dnf", "yum"]
+
+    - name: Download draw.io Desktop amd64 DEB
+      ansible.builtin.get_url:
+        url: >-
+          {{
+            drawio_release.json.assets
+            | selectattr('name', 'match', '^drawio-amd64-.*\.deb$')
+            | map(attribute='browser_download_url')
+            | first
+          }}
+        dest: /tmp/drawio-desktop.deb
+        mode: "0644"
+      when: ansible_facts['pkg_mgr'] == "apt"
+
+    - name: Install draw.io Desktop amd64 DEB
+      ansible.builtin.command:
+        argv:
+          - apt-get
+          - install
+          - -y
+          - /tmp/drawio-desktop.deb
+      register: drawio_deb_install
+      changed_when: "'0 upgraded, 0 newly installed' not in drawio_deb_install.stdout"
+      become: true
+      when: ansible_facts['pkg_mgr'] == "apt"
 
     # Patch default 10s socket timeout in vmware_deploy_ovf to prevent large OVA upload timeouts
     - name: Locate community.vmware vmware_deploy_ovf module
@@ -92,14 +131,12 @@
       failed_when:
         - deploy_ovf_module_path.rc != 0
         - deploy_ovf_module_path.stdout | trim == ''
-      delegate_to: localhost
 
     - name: Ensure local playbook library directory exists
       ansible.builtin.file:
         path: "{{ project_root }}/library"
         state: directory
         mode: "0755"
-      delegate_to: localhost
 
     - name: Copy vmware_deploy_ovf.py to local library directory
       ansible.builtin.copy:
@@ -108,11 +145,9 @@
         remote_src: true
         force: false
         mode: "0644"
-      delegate_to: localhost
 
     - name: Ensure open_url in local vmware_deploy_ovf.py uses a 1800s socket timeout
       ansible.builtin.replace:
         path: "{{ project_root }}/library/vmware_deploy_ovf.py"
         regexp: '(open_url\([^,\n]+,\s*)(?![^)]*timeout=)'
         replace: '\1timeout=1800, '
-      delegate_to: localhost
