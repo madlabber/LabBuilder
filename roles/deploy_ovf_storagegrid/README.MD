@@ -1,7 +1,7 @@
 deploy_ovf_storagegrid
 ================================
 
-Deploys StorageGrid node virtual appliances to a vSphere infrastructure.
+Deploys StorageGrid node virtual appliances to a vSphere infrastructure, or on Proxmox, nodes as containers on a Linux host (see Proxmox below).
 
 Requirements
 ------------
@@ -52,6 +52,31 @@ Role Variables
 |                         |          |                   |                               | through its admin network gateway. This list will be used to create    | 
 |                         |          |                   |                               | static routes. Use CIDR notation.                                      | 
 
+
+Proxmox
+-------
+
+The VMware nodes take their settings through VMware's guestinfo, which Proxmox doesn't have: the image
+boots there, but unconfigured and with no network. So on Proxmox (`pve_address` set) each node runs as a
+container instead, from NetApp's RPM install (`tasks/deploy_to_pve.yml`), on a Linux VM the blueprint builds
+in the `centos` group. The role:
+
+- installs podman, podman-docker and LVM on the host, then the two StorageGRID RPMs;
+- makes an LVM thin pool on the host's empty disk (found by its contents, not its name), and thin volumes for each node, sized as on VMware;
+- writes `/etc/storagegrid/nodes/<node>.conf`, checks it with `storagegrid node validate`, and starts the node.
+
+configure_storagegrid then installs the grid as it does on VMware. Needs
+`files/StorageGRID-Webscale-<version>-RPM-*.zip` (unpacked to `files/StorageGRID-Webscale-<version>/rpms`
+on first use). `inventories/lab_pve_sgws.yml` is the full example (built through stage 2).
+
+| Variable           | Default | Comments                                                                          |
+|--------------------|---------|-----------------------------------------------------------------------------------|
+| sg_linux_host      | ""      | the node's Linux host, a host in the centos group (Alma or RHEL 9)                |
+| sg_linux_disk      | ""      | that host's disk for the nodes' thin volumes ("sdb"); empty: its one empty disk   |
+| sg_rangedb_count   | 3       | object stores per storage node, storage_disk_size GB each (thin)                  |
+
+`vm_memory_mb` becomes the node's `MAXIMUM_RAM`; size the host for all its nodes. `vm_num_cpus` isn't used:
+the nodes share the host's CPUs.
 
 Dependencies
 ------------

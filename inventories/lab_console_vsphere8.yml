@@ -5,6 +5,9 @@
 #
 # The gateway forwards only RDP (<wan>:3389) to the desktop (Chrome, PuTTY sessions for every lab
 # host). From there, https://console/ is the NetApp Console.
+#
+# A StorageGRID 12.0 grid (as in lab_test_sgws) sits beside them at .60-.64, outside the DHCP pool,
+# for the Console to discover: Grid Manager at https://sgws-admin/, S3 at https://sgws-gateway:10443/.
 all:
   hosts:
   vars:
@@ -225,3 +228,31 @@ all:
             bxpplatform.searchDomains: "{{ lab_domain_name }}"
             bxpplatform.vappliance.ntp.servers: "{{ lab_lan1_gateway }}"
             bxpplatform.maint.passwd: "{{ lab_password }}"
+
+    # StorageGRID: a primary admin node, three storage nodes and a gateway node at 4 vCPUs and 16 GB
+    # each (roles/deploy_ovf_storagegrid), installed as one grid with an S3 endpoint and one tenant
+    # (roles/configure_storagegrid). Needs files/StorageGRID-Webscale-12.0.0/vsphere.
+    storagegrid:
+      vars:
+        admin_ip: 192.168.0.60
+        vm_num_cpus: 4
+        vm_memory_mb: 16384
+        sg_tenants:
+          - name: console
+            buckets: [console-bucket]
+      hosts:
+        sgws-admin:
+          ip_address: 192.168.0.60
+          node_type: "VM_Admin_Node"
+        sgws-storage1:
+          ip_address: 192.168.0.61
+          node_type: "VM_Storage_Node"
+        sgws-storage2:
+          ip_address: 192.168.0.62
+          node_type: "VM_Storage_Node"
+        sgws-storage3:
+          ip_address: 192.168.0.63
+          node_type: "VM_Storage_Node"
+        sgws-gateway:
+          ip_address: 192.168.0.64
+          node_type: "VM_API_Gateway"

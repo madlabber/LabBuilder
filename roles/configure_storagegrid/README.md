@@ -22,6 +22,12 @@ What it does:
   - It gets its own self-signed certificate for those nodes' names and IPs. In 12.0, an endpoint on
     the grid's global S3 certificate gets none, and its TLS handshake fails.
   - The role then waits for an S3 answer. The endpoint is found by name, so reruns leave it alone.
+- Adds the S3 tenant accounts in `sg_tenants`, if the blueprint has any, and their buckets.
+  - Each tenant's root user gets the lab password (Tenant Manager: `https://<admin node>/?accountId=<id>`).
+  - Each tenant's root user gets one S3 access key, saved on the runner as an AWS credentials file,
+    `sg_workdir/<grid>-<tenant>.s3` (mode 0600). Delete it to get a new key on the next run; the old
+    key stays valid until it is removed in the Tenant Manager.
+  - Accounts and buckets are found by name, so reruns only add what's missing. Nothing is removed.
 
 ## Blueprint
 
@@ -31,6 +37,10 @@ storagegrid:
     admin_ip: 192.168.0.170          # the primary admin node, for every node's OVF
     vm_num_cpus: 4                   # optional: deploy_ovf_storagegrid defaults to 8 and 24 GB
     vm_memory_mb: 16384
+    sg_tenants:                      # optional
+      - name: lab
+        buckets: [lab-bucket]        # bucket names are unique across the grid
+        quota_gb: 100                # optional; none = unlimited
   hosts:
     sgws-admin:    {ip_address: 192.168.0.170, node_type: VM_Admin_Node}
     sgws-storage1: {ip_address: 192.168.0.171, node_type: VM_Storage_Node}
@@ -53,11 +63,15 @@ A grid needs at least 3 storage nodes. `inventories/lab_test_sgws.yml` is the fu
 | `sg_dns_servers` | `[lab_lan1_dns_ip]` | |
 | `sg_grid_networks` | the lab LAN | |
 | `sg_s3_endpoint_name` / `_port` | `S3` / `10443` | |
+| `sg_tenants` | `[]` | S3 tenant accounts: `name`, `buckets`, `quota_gb` |
 | `sg_workdir` | `/root/storagegrid` | on the runner |
 | `sg_install_timeout` | `7200` | seconds |
 
 Needs the unpacked VMware archive (`files/StorageGRID-Webscale-12.0.0/vsphere`, which includes
 `configure-storagegrid.py` and `NLF000000.txt`).
+On Proxmox the nodes are containers on a Linux host (see deploy_ovf_storagegrid), and the role uses
+the RPM archive instead (`files/StorageGRID-Webscale-12.0.0/rpms`). `inventories/lab_pve_sgws.yml`
+is the example; it builds the grid through stage 2.
 
 ## Rebuilding a grid
 

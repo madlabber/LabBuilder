@@ -2,7 +2,8 @@
 # The grid as configure-storagegrid.py (from the StorageGRID archive) installs it. Every host in
 # the storagegrid group becomes a node of one site; its name is its inventory name.
 sg_version: "{{ ovf_version | default('12.0.0') }}"
-sg_files: "{{ playbook_dir }}/files/StorageGRID-Webscale-{{ sg_version }}/vsphere"   # the unpacked archive
+# the unpacked archive: VMware's, or on Proxmox the RPM one (unpacked by deploy_ovf_storagegrid)
+sg_files: "{{ playbook_dir }}/files/StorageGRID-Webscale-{{ sg_version }}/{{ 'rpms' if pve_address | default('') != '' else 'vsphere' }}"
 sg_license_file: "{{ sg_files }}/NLF000000.txt"                     # the eval license in the archive
 sg_grid_name: "{{ lab_name }}"
 sg_site_name: "lab"
@@ -19,3 +20,6 @@ sg_install_timeout: 7200                                            # seconds fo
 sg_api: "https://{{ ip_address }}/api/v4"                           # the Grid Manager API on the primary admin node
 sg_s3_endpoint_name: "S3"                                           # the S3 load balancer endpoint, on the gateway nodes
 sg_s3_endpoint_port: 10443
+# S3 tenant accounts, from the blueprint. Each one: name, buckets (optional), quota_gb (optional,
+# none = unlimited). Root user: the lab password, plus one S3 key in <sg_workdir>/<grid>-<tenant>.s3.
+sg_tenants: []

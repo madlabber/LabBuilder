@@ -60,7 +60,9 @@
         firstboot --disabled
         eula --agreed
 
-        ignoredisk --only-use=sda
+        # On Proxmox, sda is the first disk only some boots (the second disk came up as sda as often);
+        # drive-scsi0 is always the first disk
+        ignoredisk --only-use={{ 'disk/by-id/scsi-0QEMU_QEMU_HARDDISK_drive-scsi0' if host_type == 'pve' else 'sda' }}
         autopart --nohome
         # Partition clearing information
         clearpart --none --initlabel

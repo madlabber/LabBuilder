@@ -30,6 +30,9 @@
   retries: 3
   delay: 10
   until: create_vm is succeeded
+  # One at a time: VMs created together pick the same next free VMID, and the module then reports
+  # the other VM's ID as this one, so one VM was never created
+  throttle: 1
 
 - name: Attach Install ISO
   community.proxmox.proxmox_disk:

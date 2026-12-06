@@ -141,6 +141,9 @@ all:
         admin_ip: 192.168.0.170
         vm_num_cpus: 4
         vm_memory_mb: 16384
+        sg_tenants:                  # S3 tenant accounts and buckets (roles/configure_storagegrid)
+          - name: lab
+            buckets: [lab-bucket]
       hosts:
         sgws-admin:
           ip_address: 192.168.0.170
