@@ -9,10 +9,12 @@
 build/*
 diagrams/admin_vms.drawio
 diagrams/admin_vms.png
-files/*
-!files/pfsense/
+files
+files/
+!files/README.md
 inventories/priv/*
 !inventories/priv/README.md
+library/vmware_deploy_ovf.py
 priv/*
 !priv/README.md
 vars/*
@@ -50,7 +52,7 @@ files/BlueXP-Connector-Cloud-v3.9.55
 files/lab_pvetest_pve01/answer.toml
 files/lab_pvetest_pve01/autoinstall-flat.vmdk
 files/lab_pvetest_pve01/autoinstall.vmdk
-library/vmware_deploy_ovf.py
+
 files/vlab/files/googlechromestandaloneenterprise64.msi
 files/vlab/files/ConfigureRemotingForAnsible.ps1
 files/vlab/files/putty-64bit-0.83-installer.msi
