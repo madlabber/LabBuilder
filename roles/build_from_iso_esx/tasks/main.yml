@@ -5,6 +5,9 @@
 - name: remove if absent or forced
   include_tasks: "{{host_type}}/absent.yml"
 
+- name: skip vm if present and not forced
+  include_tasks: "{{host_type}}/present.yml"
+
 - name: parse networks
   include_tasks: "{{host_type}}/parse_networks.yml"
 
