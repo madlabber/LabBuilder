@@ -10,7 +10,7 @@ build/*
 diagrams/admin_vms.drawio
 diagrams/admin_vms.png
 files/*
-!files/pfsense/*
+!files/pfsense/
 inventories/priv/*
 !inventories/priv/README.md
 priv/*
