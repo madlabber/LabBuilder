@@ -1,0 +1,139 @@
+## This blueprint proposes an inventory data structure for a new role called configure_ontap
+## The goal if this role will be to configure the specified ONTAP clusters
+## using inband is cluster management is reachable, or delegate to a runner if cluster management is not reachable
+## The minimum viable configuration should be sufficient to create shared storage for either
+## VMware or Proxmox labs and lab hosting environments.
+##
+## Open questions:
+## 1. Should aggr creation be part of the configure_ontap role, or should it be handled by vsim/ontapselect?
+## 2. Should license management be part of the configure_ontap role, or should it be handled by vsim/ontapselect?
+## 3. should the role include the ability to run arbitrary ontap commands
+## 
+
+all:
+  hosts:
+  vars:
+    lab_name: lab_test
+    lab_prefix: "{{ lab_name }}_"
+    lab_password: P@ssw0rd
+    lab_vm_datastore: "{{ lab_name }}"
+    lab_wan_portgroup: "{{ vm_network }}"
+    lab_lan1_portgroup: "{{ lab_name }}_net1"
+    lab_lan2_portgroup: "{{ lab_name }}_net2"
+    lab_lan1_netmask_cidr: "24"
+    lab_lan1_netmask: "255.255.255.0"
+    lab_lan1_gateway: "192.168.0.1"
+    lab_lan1_dns_ip: "192.168.0.11"
+    lab_domain_name: "lab.local"
+    lab_domain_controller: "dc01"
+  children:
+   # DC and runner are built by lab_test
+
+    vsims:
+      hosts:
+        cluster01-01:
+          partner:      "cluster01-02"
+          cluster_name: "cluster01"
+          ovf_version:  "9.19.1"
+          cluster_mgmt_ip: 192.168.0.110
+          ip_address:      192.168.0.111
+          partner_ip:      192.168.0.112
+          disk_model: "vscsi"
+          shelf0_disk_size: 12288
+          shelf0_disk_count: 12
+          shelf1_disk_size: 12288
+          shelf1_disk_count: 12
+          fake_ssd_disk_size: 12288
+          adp_enabled: "true"
+          sys_serial_number: "4082368-50-7"
+          partner_serial: "4034389-06-2"
+          #vm_disk_provisioning: "thick"
+
+    ontap_clusters:
+      hosts:
+        cluster01:
+          ip_address: "192.168.0.110"   # the cluster management IP address
+          # Either auto provision, or manually specify aggregates and SVMs, but not both
+          lifs:
+            - name: cluster01_01_ic
+              address: "192.168.0.113"
+              netmask: "255.255.255.0"
+              home_node: "cluster01-01"
+              home_port: "e0d"
+              role: "intercluster" 
+              
+          aggregate_auto_provision: true
+          # aggregates:
+          #   - name: "aggr1_node1"
+          #     node: "cluster01-01"
+          #     disk_count: 12
+          #     disk_size: 12288
+          #     disk_type: "SAS"
+          #     raid_type: "raid_dp"
+          #     adp_enabled: true
+
+          #   - name: "aggr2_node1"
+          #     node: "cluster01-01"
+          #     disk_count: 12
+          #     disk_size: 12288
+          #     disk_type: "SAS"
+          #     raid_type: "raid_dp"
+          #     adp_enabled: true
+
+          svms:
+            - name: "svm_nfs01"
+              allowed_protocols: ["nfs"]
+              aggr_list: ["aggr1_node1"]  # should allow all aggregates if omitted
+              dns_domains: ["lab.local"]
+              dns_servers: ["192.168.0.11"]
+              lifs:
+                - name: "lif_nfs01"
+                  address: "192.168.0.115"
+                  netmask: "255.255.255.0"
+                  home_node: "cluster01-01"
+                  home_port: "e0d"
+                  service_policy: "default-data-files"
+
+              export_policies:
+                # Allow read-only traversal on the SVM root volume (default policy)
+                - name: "default"
+                  rules:
+                    - rule_index: 1
+                      client_match: "0.0.0.0/0"
+                      ro_rule: ["any"]
+                      rw_rule: ["never"]
+                      super_user_security: ["none"]
+                      protocol: ["nfs"]
+
+                # Custom export policy for data volumes
+                - name: "nfs_clients_rw"
+                  rules:
+                    - rule_index: 1
+                      client_match: "192.168.0.0/24"
+                      ro_rule: ["sys"]
+                      rw_rule: ["sys"]
+                      super_user_security: ["sys"]
+                      protocol: ["nfs3", "nfs4"]
+
+              volumes:
+                - name: "vol_nfs_data01"
+                  aggregate: "aggr1_node1"         # should pick the first aggregate if omitted
+                  size: 100                        # this could also have a sane default if omitted
+                  size_unit: "gb"                  # should default to gb if omitted
+                  junction_path: "/data01"         # should default to /<volume_name> if omitted
+                  export_policy: "nfs_clients_rw"  # should default to "default" if omitted
+                  space_guarantee: "none"          # should default to "none" if omitted
+                  snapshot_policy: "default"       # should default to "default" if omitted
+
+                - name: "vol_nfs_apps01"
+                  aggregate: "aggr1_node1"
+                  size: 250
+                  size_unit: "gb"
+                  junction_path: "/apps01"
+                  export_policy: "nfs_clients_rw"
+                  space_guarantee: "none"
+                  snapshot_policy: "none"
+
+
+
+
