@@ -5,7 +5,7 @@
 *.vib
 *.egg-info/
 .DS_Store
-.vscode/settings.json
+.vscode/
 build/*
 diagrams/admin_vms.drawio
 diagrams/admin_vms.png
