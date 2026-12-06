@@ -5,65 +5,35 @@
 - name: remove vm if state is absent or forced
   include_tasks: "{{host_type}}/absent.yml"
 
-- name: Check whether the VM already exists
-  community.vmware.vmware_guest_info:
-    hostname: '{{ vcenter_address }}'
-    username: '{{ vcenter_username }}'
-    password: '{{ vcenter_password }}'
-    validate_certs: no
-    datacenter: "{{ vcenter_datacenter }}"
-    name: '{{ vm_name }}'
-  delegate_to: localhost
-  register: existing_vm
-  failed_when: false
-  when: host_type == 'vmw'
+- name: skip vm if present and not forced
+  include_tasks: "{{host_type}}/present.yml"
 
-- name: Check whether the VM already exists (Proxmox)
-  community.proxmox.proxmox_vm_info:
-    api_user: '{{ pve_username }}@pam'
-    api_password: '{{ pve_password }}'
-    api_host: '{{ pve_address }}'
-    validate_certs: false
-    node: "{{ pve_node }}"
-    type: qemu
-    name: '{{ vm_name|replace("_", "-") }}'
-  delegate_to: localhost
-  register: existing_pve_vm
-  when: host_type == 'pve'
+- name: parse networks
+  include_tasks: "{{host_type}}/parse_networks.yml"
 
-# An installed VM is left alone: re-running the playbook doesn't rebuild it
-# (building over a running VM fails at "set guest video memory"). Use state=force to rebuild it.
-- name: Build and configure a new VM
-  when:
-    - existing_vm.instance is not defined
-    - existing_pve_vm.proxmox_vms | default([]) | length == 0
-  block:
-    - name: parse networks
-      include_tasks: "{{host_type}}/parse_networks.yml"
+- name: upload install iso
+  include_tasks: "{{host_type}}/upload_install_iso.yml"
 
-    - name: upload install iso
-      include_tasks: "{{host_type}}/upload_install_iso.yml"
+- name: create kickstart file
+  include_tasks: create_kickstart.yml
 
-    - name: create kickstart file
-      include_tasks: create_kickstart.yml
+- name: create config iso
+  include_tasks: create_config_iso.yml
 
-    - name: create config iso
-      include_tasks: create_config_iso.yml
+- name: upload config iso
+  include_tasks: "{{host_type}}/upload_config_iso.yml"
 
-    - name: upload config iso
-      include_tasks: "{{host_type}}/upload_config_iso.yml"
+- name: delete config iso
+  include_tasks: delete_config_iso.yml
 
-    - name: delete config iso
-      include_tasks: delete_config_iso.yml
+- name: delete kickstart file
+  include_tasks: delete_kickstart.yml
 
-    - name: delete kickstart file
-      include_tasks: delete_kickstart.yml
+- name: build vm
+  include_tasks: "{{host_type}}/build_vm.yml"
 
-    - name: build vm
-      include_tasks: "{{host_type}}/build_vm.yml"
-
-    - name: configure guest
-      include_tasks: "{{host_type}}/configure_guest.yml"
+- name: configure guest
+  include_tasks: "{{host_type}}/configure_guest.yml"
 
 
 
