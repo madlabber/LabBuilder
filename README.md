@@ -6,14 +6,13 @@ This project uses ansible to build and configure virtual machines as defined in 
 
 There are two ways to use this library:
 1. Write a playbook that calls the roles and tasks to assemble a lab, 
-2. Write an inventory file that describes a lab and pass it to main.yml
+2. Write an inventory file that describes a lab and pass it to the main.yml playbook.
     ```
-    ansible-playbook -i inventories/lab_mylabblueprint.yml main.yml
+    ansible-playbook main.yml -i inventories/lab_mylabblueprint.yml
     ```
-   or use the makefile shortcut:
-
+   or use the makefile task runner:
    ```
-   make lab lab_mylabbueprint
+   make build lab_mylabbueprint
    ```
 There are numerous example lab blueprints in the inventories folder.
 
@@ -26,24 +25,21 @@ python libraries:
 - See pyproject.toml
 
 Additional packages:
-- mtools
-- qemu-img /
-  qemu-utils
-- xorriso
+- see bindep.txt
 
 Supported Hypervisors:
 - vSphere 7.x, 8.x or 9.x
 - Standalone ESXi 7.x, 8.x, or 9.x (esxi free license not supported)
 - Proxmox 9.x
 
-# Usage 
+# Getting started
 --------
 ## Using make 
 1. Install ansible, then make install:
     ``` 
     make install 
     ```
-    The "BECOME Password" prompt will prompt for the sudo password.
+    The sudo or "BECOME Password" prompt will prompt for the sudo password if required.
 
 2. Configure your virtualization hosting environment variables in the main vars file:
     ```
@@ -62,6 +58,10 @@ Supported Hypervisors:
 6. Build the lab blueprint
     ```
     make build lab_test
+    ```
+7. Optionally, assemble the VMs into a vApp (vCenter with DRS environments only)
+    ```
+    make post lab_test
     ```
     
 ### Using an alternate config
@@ -169,5 +169,5 @@ Most components can now build on PVE hosts, with the following general exception
 | SGWS        | YES    | NO*     | 12.0; grid install and S3 endpoint by configure_storagegrid. PVE: Install StorageGrid on Linux
 | VCENTER     | YES    | YES     | 
 | VSIM        | YES    | YES*    | PVE: HA pairs are rendered as non-ha nodes
-| OVF         | YES    | No      | Generic OVF deployment is not working on PVE
+| OVF         | YES    | YES*    | Generic OVF deployment on Proxmox is best effort.
 | Nested ESXi | YES    | NO*     | Deprecated: use ESX (iso) instead
