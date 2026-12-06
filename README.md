@@ -171,3 +171,7 @@ Most components can now build on PVE hosts, with the following general exception
 | VSIM        | YES    | YES*    | PVE: HA pairs are rendered as non-ha nodes
 | OVF         | YES    | No      | Generic OVF deployment is not working on PVE
 | Nested ESXi | YES    | NO*     | Deprecated: use ESX (iso) instead
+
+## License
+
+This project is licensed under the [MIT License](LICENSE).
