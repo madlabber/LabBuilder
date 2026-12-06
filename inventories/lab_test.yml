@@ -24,7 +24,7 @@ all:
           state: present
 
           ## For a completely custom configuration, provide a config.xml file:
-          # config_xml_file: "files/pfsense/config.xml"
+          # config_xml_file: "config.xml"
 
           ## Otherwise, configure the lan interface
           lan:

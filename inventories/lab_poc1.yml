@@ -20,7 +20,7 @@ all:
           #ip_address: 192.168.0.1
           vm_network_wan: "{{lab_wan_portgroup}}"
           vm_network_lan: "{{lab_lan1_portgroup}}"
-          config_xml_file: "files/pfsense/config.xml"
+          config_xml_file: "config.xml"
     dc:
       hosts:
         dc01:
