@@ -3,6 +3,9 @@
   set_fact:
     pve_vm_datastore: '{{ pve_datastores[vm_datastore]|default(vm_datastore) }}'
 
+- name: upload config disk
+  include_tasks: upload_config_disk.yml
+
 - name: Create new pfSense VM 
   community.general.proxmox_kvm:
     api_user: '{{ pve_username }}@pam'

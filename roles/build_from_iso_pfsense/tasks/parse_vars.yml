@@ -1,0 +1,35 @@
+---
+- name: set host_type=vmw
+  set_fact:
+    host_type: "vmw"
+  when: 
+    - vcenter_address ~ esxi_address != ''
+    - pve_address == ''
+
+- name: set host_type=pve
+  set_fact:
+    host_type: "pve"
+  when:
+    - pve_address != ''
+
+- name: map esxi login variables
+  set_fact:
+    vcenter_address: "{{ esxi_address }}"
+    vcenter_username: "{{ esxi_username }}"
+    vcenter_password: "{{ esxi_password }}"
+    vcenter_datacenter: "ha-datacenter"
+  delegate_to: localhost
+  when: 
+    - host_type == "vmw"
+    - vcenter_address == ''
+
+- name: Add PVE Host to Dynamic Inventory
+  add_host:
+    hostname: temp_host
+    group: "temp_hosts"
+    ansible_host: '{{ pve_address }}'
+    ansible_user: '{{ pve_username }}'
+    ansible_password: '{{ pve_password }}'
+    ansible_ssh_common_args: '-o UserKnownHostsFile=/dev/null -o StrictHostKeyChecking=no'
+  when: 
+    - host_type == "pve"

@@ -1,3 +1,5 @@
+## This task file is no longer used but is kept for reference. 
+## The configuration of the guest is now done via the upload_config_DISK.yml task.
 - name: Get VMID by Name
   community.proxmox.proxmox_kvm:
     api_user: '{{ pve_username }}@pam'
