@@ -44,11 +44,11 @@ INVENTORY = $(patsubst %.yml,%,$(word 2, $(MAKECMDGOALS)))
 # Prefer inventories/ and fall back to inventories/priv/.
 INVENTORY_FILE = $(firstword $(wildcard inventories/$(INVENTORY).yml inventories/priv/$(INVENTORY).yml))
 CHECK_INVENTORY = test -n "$(INVENTORY)" && test -n "$(INVENTORY_FILE)" || { printf '%s\n' 'Inventory not found; use make <target> INVENTORY[.yml] (searched inventories/ and inventories/priv/)' >&2; exit 2; }
-ANSIBLE_LIMIT_ARGS = $(if $(limit),-l $(limit))
 ANSIBLE_COMMON_ARGS = \
 	$(if $(config),-e mainvars=$(config).yml) \
+	$(if $(secrets),-e secrets=$(secrets).yml) \
 	$(if $(datastore),-e lab_vm_datastore=$(datastore)) \
-	$(ANSIBLE_LIMIT_ARGS)
+	$(if $(limit),-l $(limit))
 ANSIBLE_MAIN_ARGS = $(ANSIBLE_COMMON_ARGS) \
 	$(if $(state),-e state=$(state))
 
@@ -69,9 +69,9 @@ post:
 	ansible-playbook playbooks/post.yml -i "$(INVENTORY_FILE)" $(ANSIBLE_COMMON_ARGS) $(args)
 
 graph:
-	@$(CHECK_INVENTORY); \
-	ansible-inventory --graph -i "$(INVENTORY_FILE)" $(ANSIBLE_LIMIT_ARGS)
-
+    @$(CHECK_INVENTORY); \
+    ansible-inventory --graph -i "$(INVENTORY_FILE)" $(if $(limit),-l $(limit))
+	
 diagram:
 	@$(CHECK_INVENTORY); \
 	INV="$(INVENTORY)"; \
