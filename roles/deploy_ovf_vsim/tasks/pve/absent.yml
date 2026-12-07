@@ -33,3 +33,7 @@
   when: 
     - state == "absent" or state == "force"
     - partner_name|default("") != ""
+
+- name: end play for this host if state is absent
+  ansible.builtin.meta: end_host
+  when: state == "absent"
