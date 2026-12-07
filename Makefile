@@ -71,7 +71,7 @@ post:
 graph:
 	@$(CHECK_INVENTORY); \
 	ansible-inventory --graph -i "$(INVENTORY_FILE)" $(if $(limit),-l $(limit))
-	
+
 diagram:
 	@$(CHECK_INVENTORY); \
 	INV="$(INVENTORY)"; \

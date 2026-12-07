@@ -1,0 +1,20 @@
+## if the ip is in use and reachable in-band then don't try to build it unless forced
+- name: Check if IP address is already in use with ICMP ping
+  ansible.builtin.command:
+    cmd: ping -c 1 -W 1 "{{ vm_address }}"
+  register: ping_result
+  ignore_errors: true
+  delegate_to: localhost
+
+- name: print a message if ip address is in use and not forced
+  debug:
+    msg: "IP {{ vm_address }} is already in use and state is not forced."
+  when: 
+    - ping_result.rc == 0
+    - state|default('present') != 'force'
+
+- name: end play if ip address is in use and not forced
+  meta: end_play
+  when: 
+    - ping_result.rc == 0
+    - state|default('present') != 'force'

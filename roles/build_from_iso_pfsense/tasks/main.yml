@@ -8,6 +8,9 @@
 - name: skip vm if present and not forced
   include_tasks: "{{host_type}}/present.yml"
 
+- name: skip vm if ip address is already in use and not forced
+  include_tasks: "check_ip.yml"
+
 - name: Parse Networks
   include_tasks: "{{host_type}}/parse_networks.yml"
 
