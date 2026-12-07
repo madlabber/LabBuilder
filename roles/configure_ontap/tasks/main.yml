@@ -86,3 +86,12 @@
       loop_control:
         loop_var: svm
         label: "{{ svm.name }}"
+
+    # Plain ONTAP command lines, run over SSH last and in order, for anything the settings above
+    # don't cover (the sim role's extra_commands, but after the cluster is configured). One include
+    # per command, so the first one ONTAP rejects stops the rest.
+    - name: Extra commands
+      ansible.builtin.include_tasks: extra_command.yml
+      loop: "{{ extra_commands | default([]) }}"
+      loop_control:
+        loop_var: ontapcfg_extra_command

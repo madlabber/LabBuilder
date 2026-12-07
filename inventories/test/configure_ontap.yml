@@ -76,6 +76,10 @@ all:
           #   - name: "Default"
           #     ports: ["cluster01-02:e0d"]
 
+          # ONTAP command lines run last, over SSH, for anything the settings here don't cover
+          # extra_commands:
+          #   - "vserver nfs modify -vserver svm_nfs01 -showmount enabled"
+
           # Cluster LIFs
           lifs:
             - name: cluster01_01_ic

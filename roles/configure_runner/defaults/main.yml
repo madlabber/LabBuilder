@@ -12,6 +12,7 @@ runner_pip_packages:
   - pyvmomi
   - requests
   - pywinrm                                  # configure_dns reaches the lab DC directly in stage 2
+  - paramiko                                 # configure_ontap runs a cluster's extra_commands over SSH
 runner_collections:
   - vmware.vmware
   - "community.vmware:>=6.4.0,<7.0.0"         # 7.0.0 removed modules LabBuilder's roles use

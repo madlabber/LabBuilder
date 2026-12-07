@@ -37,6 +37,7 @@ Everything a cluster can set (`inventories/test/configure_ontap.yml` uses most o
 | `broadcast_domains` | none | `name`, `ports` (`node:port`), `ipspace` (`Default`): ports to put in a broadcast domain first |
 | `lifs` | none | cluster LIFs, such as intercluster: `name`, `address`, and optionally `netmask`, `home_node`, `home_port`, `ipspace` (`Default`), `service_policy` (`default-intercluster`) |
 | `svms` | none | see below |
+| `extra_commands` | none | ONTAP command lines run over SSH after everything else, in order, as on the sim role. They run on every build, so use commands that are safe to repeat. The first one ONTAP answers with `Error:` stops the run. Nothing answers a prompt, so start a command that asks for confirmation with `set -confirmations off;` |
 
 Each SVM:
 
@@ -74,7 +75,6 @@ answer, then until every node it lists has finished joining and every node the b
   Select eval has its licenses built in.
 - Aggregates by hand (a list of name, node and disk count); only auto-provisioning.
 - Protocols other than NFS: an SVM can allow them, but only the NFS service is set up.
-- Arbitrary ONTAP commands.
 - Removing anything: `state=absent` skips this role (a sim is removed with its VMs).
 
 Author Information
