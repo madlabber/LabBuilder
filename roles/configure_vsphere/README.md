@@ -1,7 +1,7 @@
 # configure_vsphere
 
-Sets up a lab's vCenter once everything is built: datacenters, clusters (with HA and DRS) and their
-ESXi hosts. main.yml runs it at the end, for each host in the `vcenter` group that has a
+Sets up a lab's vCenter once everything is built: datacenters, clusters (with HA and DRS), their
+ESXi hosts and NFS datastores. main.yml runs it at the end, for each host in the `vcenter` group that has a
 `datacenters` list. Reruns leave what's already there alone.
 
 ## Inventory
@@ -21,6 +21,11 @@ vcenter:
           drs_mode: "fullyAutomated"   # fullyAutomated, partiallyAutomated or manual
           hosts:
             - esx01                    # inventory name or FQDN; added by FQDN (name.lab_domain_name)
+          nfs_datastores:              # optional: mounted on every host listed above
+            - name: "ds01"
+              server: 192.168.0.115    # the NFS LIF
+              path: "/ds01"            # default: /<name>
+              # type: nfs41            # default: nfs (NFS v3)
 ```
 
 HA and DRS are only set on clusters that list `ha_enabled` / `drs_enabled`. vCenter's login is

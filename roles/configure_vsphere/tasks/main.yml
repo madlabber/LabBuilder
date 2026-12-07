@@ -26,4 +26,8 @@
 - name: Add the hosts to their clusters
   ansible.builtin.include_tasks: add_hosts.yml
 
+- name: Mount the NFS datastores
+  ansible.builtin.include_tasks: mount_nfs_datastores.yml
+  when: vsphere_nfs_datastores | length > 0
+
 ## maybe do more here, like setup VDS or VSAN or other tasks in vsphere's cluster setup workflow
