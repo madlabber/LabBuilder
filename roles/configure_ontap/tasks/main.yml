@@ -16,13 +16,32 @@
       validate_certs: false
       use_rest: always
   block:
-    - name: Wait for the ONTAP REST API ({{ ontapcfg_address }})
+    # A new sim answers on its cluster address minutes before its second node has joined, and a node
+    # that is still joining can't hold LIFs or aggregates yet. So wait until every node the cluster
+    # lists is a member, and every node the blueprint names is one of them.
+    - name: List the nodes the blueprint names
+      ansible.builtin.set_fact:
+        ontapcfg_named_nodes: >-
+          {{ (((lifs | default([]))
+               + (svms | default([]) | selectattr('lifs', 'defined') | map(attribute='lifs') | flatten))
+              | selectattr('home_node', 'defined') | map(attribute='home_node') | list
+              + (broadcast_domains | default([]) | map(attribute='ports') | flatten
+                 | map('split', ':') | map('first') | list))
+             | unique }}
+
+    - name: Wait for the ONTAP REST API and for the nodes to join ({{ ontapcfg_address }})
       netapp.ontap.na_ontap_rest_info:
         gather_subset: [cluster/nodes]
-        fields: [name]
+        fields: [name, membership]
       delegate_to: "{{ ontapcfg_runner }}"
       register: ontapcfg_node_info
-      until: ontapcfg_node_info is succeeded
+      until: >-
+        ontapcfg_node_info is succeeded
+        and (ontapcfg_node_info.ontap_info['cluster/nodes'].records
+             | rejectattr('membership', 'equalto', 'member') | list | length == 0)
+        and (ontapcfg_named_nodes
+             | difference(ontapcfg_node_info.ontap_info['cluster/nodes'].records | map(attribute='name') | list)
+             | length == 0)
       retries: "{{ (configure_ontap_wait | int / 30) | int }}"
       delay: 30
 

@@ -64,6 +64,10 @@ still starting), `configure_ontap_home_port` (`e0d`), `configure_ontap_volume_si
 
 The modules use ONTAP's REST API (`use_rest: always`), over HTTPS without certificate checks.
 
+A cluster that was just built is waited for, up to `configure_ontap_wait`: first for its address to
+answer, then until every node it lists has finished joining and every node the blueprint names
+(`home_node`, `broadcast_domains` ports) is one of them.
+
 ## Not done yet
 
 - A list of license keys. The sim build applies an `mfg_l_f` file from the files folder, and ONTAP

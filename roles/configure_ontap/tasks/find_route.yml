@@ -23,11 +23,12 @@
     - name: Find the lab runner
       ansible.builtin.include_tasks: "{{ playbook_dir }}/tasks/lab_runner.yml"
 
-    - name: Check whether the cluster answers from the lab runner
+    # A sim that was just built is still creating its cluster, so this waits for it
+    - name: Wait for the cluster to answer from the lab runner
       ansible.builtin.wait_for:
         host: "{{ ontapcfg_address }}"
         port: 443
-        timeout: 10
+        timeout: "{{ configure_ontap_wait }}"
       delegate_to: lab_runner
       register: ontapcfg_via_runner
       ignore_errors: true
