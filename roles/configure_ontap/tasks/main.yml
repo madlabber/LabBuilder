@@ -1,0 +1,69 @@
+---
+- name: Parse vars
+  ansible.builtin.include_tasks: parse_vars.yml
+
+- name: Find a way to reach the cluster
+  ansible.builtin.include_tasks: find_route.yml
+
+# The login is set once here for every netapp.ontap module below, in this file and the included ones
+- name: Configure the cluster {{ inventory_hostname }} ({{ ontapcfg_address }})
+  module_defaults:
+    group/netapp.ontap.netapp_ontap:
+      hostname: "{{ ontapcfg_address }}"
+      username: "{{ ontapcfg_username }}"
+      password: "{{ ontapcfg_password }}"
+      https: true
+      validate_certs: false
+      use_rest: always
+  block:
+    - name: Wait for the ONTAP REST API ({{ ontapcfg_address }})
+      netapp.ontap.na_ontap_rest_info:
+        gather_subset: [cluster/nodes]
+        fields: [name]
+      delegate_to: "{{ ontapcfg_runner }}"
+      register: ontapcfg_node_info
+      until: ontapcfg_node_info is succeeded
+      retries: "{{ (configure_ontap_wait | int / 30) | int }}"
+      delay: 30
+
+    - name: List the nodes
+      ansible.builtin.set_fact:
+        ontapcfg_nodes: "{{ ontapcfg_node_info.ontap_info['cluster/nodes'].records | map(attribute='name') | sort | list }}"
+
+    # Only the ports the blueprint lists are moved. On a sim the second node's data port can start
+    # outside the Default broadcast domain, and a LIF can't be homed on it until it is in one.
+    - name: Put the listed ports in their broadcast domains
+      netapp.ontap.na_ontap_ports:
+        resource_type: broadcast_domain
+        resource_name: "{{ item.name }}"
+        ipspace: "{{ item.ipspace | default('Default') }}"
+        names: "{{ item.ports }}"
+      delegate_to: "{{ ontapcfg_runner }}"
+      loop: "{{ broadcast_domains | default([]) }}"
+      loop_control:
+        label: "{{ item.name }}: {{ item.ports | join(', ') }}"
+
+    - name: Find or create the data aggregates
+      ansible.builtin.include_tasks: aggregates.yml
+
+    - name: Cluster LIFs
+      netapp.ontap.na_ontap_interface:
+        interface_name: "{{ item.name }}"
+        address: "{{ item.address }}"
+        netmask: "{{ item.netmask | default(lab_lan1_netmask) }}"
+        home_node: "{{ item.home_node | default(ontapcfg_nodes[0]) }}"
+        home_port: "{{ item.home_port | default(configure_ontap_home_port) }}"
+        ipspace: "{{ item.ipspace | default('Default') }}"
+        service_policy: "{{ item.service_policy | default('default-intercluster') }}"
+        interface_type: ip
+      delegate_to: "{{ ontapcfg_runner }}"
+      loop: "{{ lifs | default([]) }}"
+      loop_control:
+        label: "{{ item.name }} {{ item.address }}"
+
+    - name: Configure the SVMs
+      ansible.builtin.include_tasks: svm.yml
+      loop: "{{ svms | default([]) }}"
+      loop_control:
+        loop_var: svm
+        label: "{{ svm.name }}"

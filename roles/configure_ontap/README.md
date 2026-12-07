@@ -1,0 +1,80 @@
+# configure_ontap
+
+Configures ONTAP clusters as shared storage once everything is built: data aggregates, SVMs, LIFs,
+the NFS service, export policies and volumes. main.yml runs it for each host in the
+`ontap_clusters` group, after the lab runner is set up and before Configure vSphere, so the
+datastores that role mounts (`nfs_datastores`) are already exported. Reruns leave what's already
+there alone.
+
+A host in `ontap_clusters` is a cluster, not a VM: a sim or ONTAP Select cluster built in the same
+lab, or a physical cluster. Its `ip_address` is the cluster management address.
+
+## Inventory
+
+The minimum for an NFS datastore:
+
+```yaml
+ontap_clusters:
+  hosts:
+    cluster01:
+      ip_address: 192.168.0.110          # cluster management
+      aggregate_auto_provision: true     # a new sim has no data aggregate
+      svms:
+        - name: svm_nfs01
+          lifs:
+            - { name: lif_nfs01, address: 192.168.0.115 }
+          volumes:
+            - { name: ds01, size: 100 }  # exported at /ds01
+```
+
+Everything a cluster can set (`inventories/test/configure_ontap.yml` uses most of it):
+
+| Setting | Default | |
+|---|---|---|
+| `ip_address` | required | cluster management address |
+| `username`, `password` | `admin`, `lab_password` | the login the sim build sets |
+| `aggregate_auto_provision` | `false` | when the cluster has no data aggregate, create the ones ONTAP recommends from its spare disks. Off by default, so a cluster's disks are never taken unasked |
+| `broadcast_domains` | none | `name`, `ports` (`node:port`), `ipspace` (`Default`): ports to put in a broadcast domain first |
+| `lifs` | none | cluster LIFs, such as intercluster: `name`, `address`, and optionally `netmask`, `home_node`, `home_port`, `ipspace` (`Default`), `service_policy` (`default-intercluster`) |
+| `svms` | none | see below |
+
+Each SVM:
+
+| Setting | Default | |
+|---|---|---|
+| `name` | required | |
+| `allowed_protocols` | `["nfs"]` | |
+| `aggr_list` | every data aggregate | aggregates the SVM may use |
+| `dns_domains`, `dns_servers` | `lab_domain_name`, `lab_lan1_dns_ip` | |
+| `nfs` | `{ v3: true, v4: true, v41: true }` | the NFS service is started when `nfs` is an allowed protocol |
+| `lifs` | none | `name`, `address`, and optionally `netmask` (`lab_lan1_netmask`), `home_node` (the first node), `home_port` (`e0d`), `service_policy` (`default-data-files`) |
+| `export_policies` | one rule on `default` | `name` and `rules`: `rule_index`, `client_match`, `ro_rule`, `rw_rule`, `super_user_security`, `protocol`. Omitted, the `default` policy gets one rule that lets the lab LAN (`lab_lan1_gateway`'s /24) read and write |
+| `volumes` | none | `name`, and optionally `size` (100), `size_unit` (`gb`), `aggregate` (the first data aggregate), `junction_path` (`/<name>`), `export_policy` (`default`), `space_guarantee` (`none`), `snapshot_policy` (`default`), `unix_permissions` |
+
+Role defaults (`defaults/main.yml`): `configure_ontap_wait` (1800 seconds for a cluster that is
+still starting), `configure_ontap_home_port` (`e0d`), `configure_ontap_volume_size_gb` (100).
+
+## How it reaches the cluster
+
+- If the cluster's port 443 answers from the machine running LabBuilder, the tasks run there.
+- If not (the lab network is isolated), they run on the lab runner: the Ansible VM named by
+  `lab_runner_hostname`, set up by `roles/configure_runner` just before this role. It has to be a
+  host in the blueprint. LabBuilder reaches it at the gateway's WAN address (`tasks/lab_runner.yml`).
+- If neither works, the cluster is skipped with a message.
+
+The modules use ONTAP's REST API (`use_rest: always`), over HTTPS without certificate checks.
+
+## Not done yet
+
+- A list of license keys. The sim build applies an `mfg_l_f` file from the files folder, and ONTAP
+  Select eval has its licenses built in.
+- Aggregates by hand (a list of name, node and disk count); only auto-provisioning.
+- Protocols other than NFS: an SVM can allow them, but only the NFS service is set up.
+- Arbitrary ONTAP commands.
+- Removing anything: `state=absent` skips this role (a sim is removed with its VMs).
+
+Author Information
+------------------
+
+Author: Sean Hatfield (github.com/madlabber)
+Contributor: Allen (github.com/humbledgeeks)
