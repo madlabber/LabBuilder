@@ -27,11 +27,42 @@
     - "{{vm_name}}"
     - "{{partner_name}}"
 
+# Licenses: ONTAP applies the keys in /mfg_l_f on the boot device at first boot. license_file can be
+# an mfg_l_f file or the license file from the NetApp Support Site (CMode_licenses_*.txt), so the
+# feature keys are taken out of it (any 28-letter word) and written one per line. As in vsimcli's
+# install.sh, the cluster base license (the line with an "=") is left out. The keys go from file to
+# file and are never printed.
+- name: Find the license file ({{ license_file }})
+  stat:
+    path: "{{ license_file if license_file is abs else playbook_dir ~ '/files/' ~ license_file }}"
+  delegate_to: localhost
+  register: vsim_license_stat
+
+- name: Stop when the license file named in the blueprint is missing
+  fail:
+    msg: "license_file {{ license_file }} was not found (a name is looked for in the files folder)."
+  when:
+    - not vsim_license_stat.stat.exists
+    - license_file != 'mfg_l_f'
+
+- name: Take the license keys out of the license file
+  shell:
+    cmd: "grep -v = '{{ vsim_license_stat.stat.path }}' | grep -owE '[A-Z]{28}' | awk '!seen[$0]++' > '{{ playbook_dir }}/files/{{item}}/mfg_l_f'"
+  delegate_to: localhost
+  when:
+    - item != ''
+    - vsim_license_stat.stat.exists
+  with_items:
+    - "{{vm_name}}"
+    - "{{partner_name}}"
+
 - name: inject mfg file 
   shell:
-    cmd: "mcopy -o -i {{ playbook_dir }}/files/{{item}}/vsim-NetAppDOT-simulate-disk1.raw@@66528s {{ playbook_dir }}/files/mfg_l_f ::/"
+    cmd: "mcopy -o -i {{ playbook_dir }}/files/{{item}}/vsim-NetAppDOT-simulate-disk1.raw@@66528s {{ playbook_dir }}/files/{{item}}/mfg_l_f ::/"
   delegate_to: localhost
-  when: item != ''
+  when:
+    - item != ''
+    - vsim_license_stat.stat.exists
   with_items:
     - "{{vm_name}}"
     - "{{partner_name}}"

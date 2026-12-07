@@ -43,6 +43,7 @@ Role Variables
 | ovf_version             | **"9.9.1"**         | The vsim OVF version|
 | ovf_file                | | default: "{{role_path}}/files/vsim-netapp-DOT{{ ovf_version }}-cm_nodar.ova" |
 | sys_serial_number       | **"4082368-50-7"**, "4034389-06-2" | must match an available license key set. |
+| license_file            | **"mfg_l_f"**       | text file of feature license keys, applied at first boot: a name in the `files` folder or a full path. Takes an `mfg_l_f` file (one key per line) or the license file from the NetApp Support Site (`CMode_licenses_*.txt`); its feature keys are used, not the cluster base license. Keep it out of git (the `files` folder is ignored). |
 | nvram_sysid             | "4082368507"        | if omitted a random sysid will be used. |
 | vdevinit                | **"34:14:0,34:14:1"** | simulated disk configuration.  see vars/main.yml for details |
 | ontap_node_mgmt_ip      | "192.168.0.91"      | If specified, node setup will be attempted. |
