@@ -69,9 +69,9 @@ post:
 	ansible-playbook playbooks/post.yml -i "$(INVENTORY_FILE)" $(ANSIBLE_COMMON_ARGS) $(args)
 
 graph:
-    @$(CHECK_INVENTORY); \
-    ansible-inventory --graph -i "$(INVENTORY_FILE)" $(if $(limit),-l $(limit))
-	
+	@$(CHECK_INVENTORY); \
+	ansible-inventory --graph -i "$(INVENTORY_FILE)" $(if $(limit),-l $(limit))
+
 diagram:
 	@$(CHECK_INVENTORY); \
 	INV="$(INVENTORY)"; \
