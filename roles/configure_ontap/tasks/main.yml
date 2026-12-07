@@ -16,13 +16,33 @@
       validate_certs: false
       use_rest: always
   block:
+    # nodes: the nodes this cluster should have. One that is up but in no cluster yet is added here,
+    # for a build that leaves a node (or a second HA pair) outside the cluster.
+    - name: Wait for the ONTAP REST API before adding nodes ({{ ontapcfg_address }})
+      netapp.ontap.na_ontap_rest_info:
+        gather_subset: [cluster/nodes]
+        fields: [name]
+      delegate_to: "{{ ontapcfg_runner }}"
+      register: ontapcfg_api
+      until: ontapcfg_api is succeeded
+      retries: "{{ (configure_ontap_wait | int / 30) | int }}"
+      delay: 30
+      when: nodes | default([]) | length > 0
+
+    - name: Add the listed nodes that are not in the cluster
+      ansible.builtin.include_tasks: join_node.yml
+      loop: "{{ nodes | default([]) }}"
+      loop_control:
+        loop_var: ontapcfg_node
+
     # A new sim answers on its cluster address minutes before its second node has joined, and a node
     # that is still joining can't hold LIFs or aggregates yet. So wait until every node the cluster
     # lists is a member, and every node the blueprint names is one of them.
     - name: List the nodes the blueprint names
       ansible.builtin.set_fact:
         ontapcfg_named_nodes: >-
-          {{ (((lifs | default([]))
+          {{ (nodes | default([])
+              + ((lifs | default([]))
                + (svms | default([]) | selectattr('lifs', 'defined') | map(attribute='lifs') | flatten))
               | selectattr('home_node', 'defined') | map(attribute='home_node') | list
               + (broadcast_domains | default([]) | map(attribute='ports') | flatten

@@ -33,6 +33,7 @@ Everything a cluster can set (`inventories/test/configure_ontap.yml` uses most o
 |---|---|---|
 | `ip_address` | required | cluster management address |
 | `username`, `password` | `admin`, `lab_password` | the login the sim build sets |
+| `nodes` | none | node names the cluster should have. One that is up but in no cluster yet is added to it; the rest of the role then waits for it. For a build that leaves nodes out, such as a second HA pair of sims |
 | `aggregate_auto_provision` | `false` | when the cluster has no data aggregate, create the ones ONTAP recommends from its spare disks. Off by default, so a cluster's disks are never taken unasked |
 | `broadcast_domains` | none | `name`, `ports` (`node:port`), `ipspace` (`Default`): ports to put in a broadcast domain first |
 | `lifs` | none | cluster LIFs, such as intercluster: `name`, `address`, and optionally `netmask`, `home_node`, `home_port`, `ipspace` (`Default`), `service_policy` (`default-intercluster`) |
@@ -67,7 +68,11 @@ The modules use ONTAP's REST API (`use_rest: always`), over HTTPS without certif
 
 A cluster that was just built is waited for, up to `configure_ontap_wait`: first for its address to
 answer, then until every node it lists has finished joining and every node the blueprint names
-(`home_node`, `broadcast_domains` ports) is one of them.
+(`nodes`, `home_node`, `broadcast_domains` ports) is one of them.
+
+With `nodes`, each listed node is waited for until it is in the cluster or ONTAP reports it as
+available to join (up, on the cluster network, in no cluster). An available node is added by its
+cluster address, which ONTAP reports with it; the node is found by its name.
 
 ## Not done yet
 
