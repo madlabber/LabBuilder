@@ -12,6 +12,12 @@
   when:
     - pve_address != ''
 
+- name: map lan.address to vm_address 
+  set_fact:
+    vm_address: "{{ lan.address }}"
+  when: 
+    - lan.address|default('') == ''
+
 - name: map esxi login variables
   set_fact:
     vcenter_address: "{{ esxi_address }}"
