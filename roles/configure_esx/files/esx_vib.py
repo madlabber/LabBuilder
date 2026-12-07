@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
-"""Install one VIB file on an ESXi host over SSH, unless that name and version is already there.
+"""Install one VIB file on an ESXi host over SSH, unless the host has that version or a newer one.
 
 Usage: esx_vib.py HOST USER VIB_FILE STAGING_DIR [PROXY_COMMAND]
-       esx_vib.py --describe VIB_FILE     prints the file's "name version" and connects to nothing
+       esx_vib.py --compare VIB_FILE      connects to nothing: reads the host's VIBs from stdin, as
+                                          "name version name version ...", and prints what the file
+                                          would do: "install|upgrade|same|older NAME VERSION [HOST'S VERSION]"
 The password is read from the ESX_PASSWORD environment variable. PROXY_COMMAND is an ssh command
 that reaches the host's port 22 through another machine (the lab runner).
 
@@ -30,13 +32,26 @@ def descriptor(path):
             f.seek(size + size % 2, 1)
 
 
-describe = sys.argv[1] == "--describe"
-vib_file = sys.argv[2] if describe else sys.argv[3]
+def newer(a, b):
+    """True when VIB version a is newer than b. A version is "version-release"; in each half, runs
+    of digits compare as numbers and anything else as text."""
+    def key(v):
+        return [[(0, int(p)) if p.isdigit() else (1, p) for p in re.findall(r"\d+|[^\d.]+", half)]
+                for half in v.split("-", 1)]
+    return key(a) > key(b)
+
+
+compare = sys.argv[1] == "--compare"
+vib_file = sys.argv[2] if compare else sys.argv[3]
 xml = descriptor(vib_file)
 name = re.search(r"<name>([^<]+)</name>", xml).group(1)
 version = re.search(r"<version>([^<]+)</version>", xml).group(1)
-if describe:
-    print(name, version)
+if compare:
+    words = sys.stdin.read().split()
+    has = dict(zip(words[0::2], words[1::2])).get(name)
+    state = ("install" if has is None else "same" if has == version
+             else "upgrade" if newer(version, has) else "older")
+    print(" ".join(filter(None, [state, name, version, has])))
     sys.exit(0)
 
 import paramiko  # noqa: E402  (only needed to connect)
@@ -62,8 +77,8 @@ def run(command, data=None):
 
 rc, text = run("esxcli software vib get -n '%s'" % name)
 installed = re.search(r"^\s*Version:\s*(\S+)", text, re.M)
-if rc == 0 and installed and installed.group(1) == version:
-    print("%s %s is already installed" % (name, version))
+if rc == 0 and installed and not newer(version, installed.group(1)):
+    print("%s: the host has %s, the file is %s, nothing to install" % (name, installed.group(1), version))
     print("changed=0 reboot=0")
     sys.exit(0)
 

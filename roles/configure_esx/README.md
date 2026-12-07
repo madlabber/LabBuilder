@@ -18,7 +18,6 @@ esx:
       ip_address: 192.168.0.51
       extra_vibs:
         - "NetAppNasPlugin.vib"            # a name in the files folder, or a full path
-      reboot_esxi_host: true               # reboot when a VIB that was just installed asks for it
       advanced_settings:
         /NFS/MaxVolumes: 256               # esxcli's name, or the API's: NFS.MaxVolumes
         /Net/TcpipHeapMax: 1536
@@ -35,7 +34,7 @@ esx:
 | Variable | **Default**/Example | Comments |
 |----------|---------------------|----------|
 | extra_vibs | **[]** | VIB files to install: names in the files folder, or full paths |
-| reboot_esxi_host | **false**, true | reboot the host when a newly installed VIB asks for it, and wait for it to come back |
+| reboot_esxi_host | **true**, false | reboot the host when a VIB installed in this run requires it, and wait for it to come back. false: install, and only say that a reboot is needed |
 | advanced_settings | **{}** | advanced settings and their values |
 | local_datastores | **[]** | VMFS 6 datastores: `name`, and `disk.size_gb` or `device` |
 | nfs_datastores | **[]** | NFS datastores: `name`, `server`, `path` (default `/<name>`), `type` (**nfs** or nfs41) |
@@ -46,15 +45,17 @@ esx:
 
 ## What each one does
 
-- **extra_vibs**: the API says which VIBs the host has. When every file's name and version is
-  already installed, nothing else happens. Otherwise the install goes over SSH, because there is no
+- **extra_vibs**: the API says which VIBs the host has. Upgrade only: a file is installed when the
+  host has no VIB of that name, or an older version of it. A file older than what the host has is
+  left alone, with a message. When no file is to be installed, nothing else happens. Otherwise the
+  install goes over SSH, because there is no
   API module for it (`files/esx_vib.py`, which needs the paramiko Python library where LabBuilder
   runs). SSH is turned on for the install and off again if it was off. The file is copied to `/tmp`
   on the host, a ramdisk, so the host needs no datastore, and installed with
   `esxcli software vib install --no-sig-check`. A VIB that asks for maintenance mode is installed
   with the host put in it for the install; that fails, with a message, when VMs are running. The
-  file's version replaces another version of the same VIB, older or newer. Without
-  `reboot_esxi_host` a VIB that needs a reboot is installed and a message says so.
+  host is only rebooted when a VIB installed in this run requires it, and then also when VMs are
+  running on it; with `reboot_esxi_host: false` it is left up and a message says so.
 - **advanced_settings**: set through the API. A wrong name stops the run.
 - **local_datastores**: a datastore that exists by name is left alone. A new one goes on the disk
   named by `device`, or on the first disk of `disk.size_gb` that has no partition on it. A disk

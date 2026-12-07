@@ -1,8 +1,9 @@
 ---
 # There is no API module that installs a VIB, so the install goes over SSH with files/esx_vib.py
 # (paramiko, run on this machine, through the lab runner when the lab network is isolated). The VIB
-# is put in esx_vib_staging on the host, so the host needs no datastore. The API says which VIBs are
-# already installed at the file's version: when they all are, SSH is not touched.
+# is put in esx_vib_staging on the host, so the host needs no datastore. The API says which VIBs the
+# host has. Upgrade only: a file is installed when the host has no VIB of that name or an older
+# version of it. When no file is, SSH is not touched.
 - name: Find the VIB files
   ansible.builtin.stat:
     path: "{{ item if item is abs else playbook_dir ~ '/files/' ~ item }}"
@@ -18,14 +19,6 @@
     label: "{{ item.item }}"
   when: not item.stat.exists
 
-- name: Read each VIB file's name and version
-  ansible.builtin.command:
-    argv: ["{{ ansible_playbook_python }}", "{{ role_path }}/files/esx_vib.py", "--describe", "{{ item }}"]
-  delegate_to: localhost
-  loop: "{{ esxcfg_vib_files.results | map(attribute='stat.path') | list }}"
-  register: esxcfg_vib_described
-  changed_when: false
-
 - name: Read the VIBs the host has
   community.vmware.vmware_host_package_info:
     hostname: "{{ esxcfg_address }}"
@@ -36,14 +29,33 @@
   delegate_to: "{{ esxcfg_runner }}"
   register: esxcfg_packages
 
+# Prints "install|upgrade|same|older NAME VERSION [HOST'S VERSION]" for each file
+- name: Compare each VIB file with what the host has
+  ansible.builtin.command:
+    argv: ["{{ ansible_playbook_python }}", "{{ role_path }}/files/esx_vib.py", "--compare", "{{ item }}"]
+    stdin: >-
+      {{ (esxcfg_packages.hosts_package_info.values() | first) | map(attribute='name')
+         | zip((esxcfg_packages.hosts_package_info.values() | first) | map(attribute='version'))
+         | map('join', ' ') | join(' ') }}
+  delegate_to: localhost
+  loop: "{{ esxcfg_vib_files.results | map(attribute='stat.path') | list }}"
+  register: esxcfg_vib_compared
+  changed_when: false
+
+- name: Say which VIB files are older than what the host has
+  ansible.builtin.debug:
+    msg: >-
+      {{ item.item | basename }} is not installed: it is {{ item.stdout.split()[1] }}
+      {{ item.stdout.split()[2] }}, and {{ inventory_hostname }} has the newer {{ item.stdout.split()[3] }}.
+  loop: "{{ esxcfg_vib_compared.results }}"
+  loop_control:
+    label: "{{ item.item | basename }}"
+  when: item.stdout is match('older ')
+
 - name: List the VIBs to install
   ansible.builtin.set_fact:
     esxcfg_vib_todo: >-
-      {{ esxcfg_vib_described.results
-         | rejectattr('stdout', 'in', (esxcfg_packages.hosts_package_info.values() | first)
-                                      | map(attribute='name')
-                                      | zip((esxcfg_packages.hosts_package_info.values() | first) | map(attribute='version'))
-                                      | map('join', ' ') | list)
+      {{ esxcfg_vib_compared.results | selectattr('stdout', 'match', '(install|upgrade) ')
          | map(attribute='item') | list }}
 
 - name: Install the VIBs that are not there yet
@@ -106,6 +118,7 @@
           delegate_to: "{{ esxcfg_runner }}"
           when: esxcfg_ssh_service is changed
 
+    # The host is only rebooted when a VIB that was installed in this run requires it
     - name: See whether a VIB asks for a reboot
       ansible.builtin.set_fact:
         esxcfg_reboot: "{{ esxcfg_vib_install.results | map(attribute='stdout') | select('search', 'reboot=1') | list | length > 0 }}"
@@ -114,7 +127,7 @@
       ansible.builtin.debug:
         msg: >-
           {{ inventory_hostname }} needs a reboot before the new VIBs are in use.
-          Set reboot_esxi_host: true on the host to have LabBuilder do it.
+          It was not rebooted because reboot_esxi_host is false.
       when:
         - esxcfg_reboot
         - not (reboot_esxi_host | bool)
