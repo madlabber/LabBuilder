@@ -1,4 +1,20 @@
 ---
+# aggregates: data aggregates laid out by hand. One that exists is left alone, unless its
+# disk_count is larger now, which adds disks to it.
+- name: Create the listed data aggregates
+  netapp.ontap.na_ontap_aggregate:
+    name: "{{ item.name }}"
+    nodes: ["{{ item.node }}"]
+    disk_count: "{{ item.disk_count }}"
+    raid_type: "{{ item.raid_type | default(omit) }}"
+    raid_size: "{{ item.raid_size | default(omit) }}"
+    disk_class: "{{ item.disk_class | default(omit) }}"
+    time_out: 300
+  delegate_to: "{{ ontapcfg_runner }}"
+  loop: "{{ aggregates | default([]) }}"
+  loop_control:
+    label: "{{ item.name }} on {{ item.node }}, {{ item.disk_count }} disks"
+
 # ONTAP's REST API lists data aggregates only, so a new sim (root aggregates only) has none
 - name: Find the data aggregates
   netapp.ontap.na_ontap_rest_info:

@@ -75,6 +75,11 @@ all:
           # for a cluster that already has its aggregates.
           aggregate_auto_provision: true
 
+          # Or lay the data aggregates out by hand (disk_count includes the parity disks):
+          # aggregates:
+          #   - { name: "aggr1_01", node: "cluster01-01", disk_count: 8 }
+          #   - { name: "aggr1_02", node: "cluster01-02", disk_count: 8, raid_type: "raid_dp" }
+
           # Ports to put in a broadcast domain first. On a sim the second node's data port can
           # start outside Default; list it here before homing a LIF on it.
           # broadcast_domains:

@@ -42,6 +42,7 @@
       ansible.builtin.set_fact:
         ontapcfg_named_nodes: >-
           {{ (nodes | default([])
+              + (aggregates | default([]) | map(attribute='node') | list)
               + ((lifs | default([]))
                + (svms | default([]) | selectattr('lifs', 'defined') | map(attribute='lifs') | flatten))
               | selectattr('home_node', 'defined') | map(attribute='home_node') | list
