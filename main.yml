@@ -6,8 +6,8 @@
   gather_facts: false
   vars_files:
     - defaults/main.yml
-    - "{{ lookup('ansible.builtin.first_found', [secrets,  'vars/' ~ (secrets  | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/vars/' ~ (secrets  | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/' ~ (secrets  | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml'], errors='ignore') }}"
-    - "{{ lookup('ansible.builtin.first_found', [mainvars, 'vars/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/vars/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml'], errors='ignore') }}"
+    - "{{ lookup('ansible.builtin.first_found', [secrets, 'vars/' ~ (secrets | basename)], errors='ignore') }}"
+    - "{{ lookup('ansible.builtin.first_found', [mainvars, 'vars/' ~ (mainvars | basename)], errors='ignore') }}"
   tasks:
     # A nested Proxmox host (stage 2) may still be installing: its build doesn't wait for the
     # install, and the API answers only once the installed system is up.
@@ -44,8 +44,8 @@
   gather_facts: false
   vars_files:
     - defaults/main.yml
-    - "{{ lookup('ansible.builtin.first_found', [secrets,  'vars/' ~ (secrets  | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/vars/' ~ (secrets  | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/' ~ (secrets  | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml'], errors='ignore') }}"
-    - "{{ lookup('ansible.builtin.first_found', [mainvars, 'vars/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/vars/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml'], errors='ignore') }}"
+    - "{{ lookup('ansible.builtin.first_found', [secrets, 'vars/' ~ (secrets | basename)], errors='ignore') }}"
+    - "{{ lookup('ansible.builtin.first_found', [mainvars, 'vars/' ~ (mainvars | basename)], errors='ignore') }}"
   roles:
     - role: build_from_iso_pfsense
       vars:
@@ -66,8 +66,8 @@
   gather_facts: false
   vars_files:
     - defaults/main.yml
-    - "{{ lookup('ansible.builtin.first_found', [secrets,  'vars/' ~ (secrets  | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/vars/' ~ (secrets  | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/' ~ (secrets  | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml'], errors='ignore') }}"
-    - "{{ lookup('ansible.builtin.first_found', [mainvars, 'vars/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/vars/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml'], errors='ignore') }}"
+    - "{{ lookup('ansible.builtin.first_found', [secrets, 'vars/' ~ (secrets | basename)], errors='ignore') }}"
+    - "{{ lookup('ansible.builtin.first_found', [mainvars, 'vars/' ~ (mainvars | basename)], errors='ignore') }}"
   roles:
     - role: build_from_iso_windows
       vars:
@@ -92,8 +92,8 @@
   gather_facts: false
   vars_files:
     - defaults/main.yml
-    - "{{ lookup('ansible.builtin.first_found', [secrets,  'vars/' ~ (secrets  | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/vars/' ~ (secrets  | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/' ~ (secrets  | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml'], errors='ignore') }}"
-    - "{{ lookup('ansible.builtin.first_found', [mainvars, 'vars/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/vars/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml'], errors='ignore') }}"
+    - "{{ lookup('ansible.builtin.first_found', [secrets, 'vars/' ~ (secrets | basename)], errors='ignore') }}"
+    - "{{ lookup('ansible.builtin.first_found', [mainvars, 'vars/' ~ (mainvars | basename)], errors='ignore') }}"
   tasks:
     - include_role:
         name: configure_dns
@@ -108,8 +108,8 @@
   gather_facts: false
   vars_files:
     - defaults/main.yml
-    - "{{ lookup('ansible.builtin.first_found', [secrets,  'vars/' ~ (secrets  | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/vars/' ~ (secrets  | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/' ~ (secrets  | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml'], errors='ignore') }}"
-    - "{{ lookup('ansible.builtin.first_found', [mainvars, 'vars/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/vars/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml'], errors='ignore') }}"
+    - "{{ lookup('ansible.builtin.first_found', [secrets, 'vars/' ~ (secrets | basename)], errors='ignore') }}"
+    - "{{ lookup('ansible.builtin.first_found', [mainvars, 'vars/' ~ (mainvars | basename)], errors='ignore') }}"
   roles:
     - role: build_from_iso_nutanix
       vars:
@@ -126,8 +126,8 @@
   gather_facts: false
   vars_files:
     - defaults/main.yml
-    - "{{ lookup('ansible.builtin.first_found', [secrets,  'vars/' ~ (secrets  | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/vars/' ~ (secrets  | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/' ~ (secrets  | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml'], errors='ignore') }}"
-    - "{{ lookup('ansible.builtin.first_found', [mainvars, 'vars/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/vars/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml'], errors='ignore') }}"
+    - "{{ lookup('ansible.builtin.first_found', [secrets, 'vars/' ~ (secrets | basename)], errors='ignore') }}"
+    - "{{ lookup('ansible.builtin.first_found', [mainvars, 'vars/' ~ (mainvars | basename)], errors='ignore') }}"
   tasks:
     - include_role:
         name: build_from_iso_nutanix
@@ -150,8 +150,8 @@
   gather_facts: false
   vars_files:
     - defaults/main.yml
-    - "{{ lookup('ansible.builtin.first_found', [secrets,  'vars/' ~ (secrets  | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/vars/' ~ (secrets  | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/' ~ (secrets  | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml'], errors='ignore') }}"
-    - "{{ lookup('ansible.builtin.first_found', [mainvars, 'vars/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/vars/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml'], errors='ignore') }}"
+    - "{{ lookup('ansible.builtin.first_found', [secrets, 'vars/' ~ (secrets | basename)], errors='ignore') }}"
+    - "{{ lookup('ansible.builtin.first_found', [mainvars, 'vars/' ~ (mainvars | basename)], errors='ignore') }}"
   roles:
     - role: build_from_iso_windows
       vars:
@@ -173,8 +173,8 @@
   gather_facts: false
   vars_files:
     - defaults/main.yml
-    - "{{ lookup('ansible.builtin.first_found', [secrets,  'vars/' ~ (secrets  | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/vars/' ~ (secrets  | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/' ~ (secrets  | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml'], errors='ignore') }}"
-    - "{{ lookup('ansible.builtin.first_found', [mainvars, 'vars/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/vars/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml'], errors='ignore') }}"
+    - "{{ lookup('ansible.builtin.first_found', [secrets, 'vars/' ~ (secrets | basename)], errors='ignore') }}"
+    - "{{ lookup('ansible.builtin.first_found', [mainvars, 'vars/' ~ (mainvars | basename)], errors='ignore') }}"
   roles:
     - role: deploy_ovf_vcenter
       vars:
@@ -199,8 +199,8 @@
   gather_facts: false
   vars_files:
     - defaults/main.yml
-    - "{{ lookup('ansible.builtin.first_found', [secrets,  'vars/' ~ (secrets  | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/vars/' ~ (secrets  | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/' ~ (secrets  | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml'], errors='ignore') }}"
-    - "{{ lookup('ansible.builtin.first_found', [mainvars, 'vars/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/vars/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml'], errors='ignore') }}"
+    - "{{ lookup('ansible.builtin.first_found', [secrets, 'vars/' ~ (secrets | basename)], errors='ignore') }}"
+    - "{{ lookup('ansible.builtin.first_found', [mainvars, 'vars/' ~ (mainvars | basename)], errors='ignore') }}"
   tasks:
     - include_role:
         name: build_from_iso_esx
@@ -226,8 +226,8 @@
   gather_facts: false
   vars_files:
     - defaults/main.yml
-    - "{{ lookup('ansible.builtin.first_found', [secrets,  'vars/' ~ (secrets  | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/vars/' ~ (secrets  | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/' ~ (secrets  | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml'], errors='ignore') }}"
-    - "{{ lookup('ansible.builtin.first_found', [mainvars, 'vars/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/vars/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml'], errors='ignore') }}"
+    - "{{ lookup('ansible.builtin.first_found', [secrets, 'vars/' ~ (secrets | basename)], errors='ignore') }}"
+    - "{{ lookup('ansible.builtin.first_found', [mainvars, 'vars/' ~ (mainvars | basename)], errors='ignore') }}"
   roles:
     - role: build_from_iso_hvm
       vars:
@@ -249,8 +249,8 @@
   gather_facts: false
   vars_files:
     - defaults/main.yml
-    - "{{ lookup('ansible.builtin.first_found', [secrets,  'vars/' ~ (secrets  | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/vars/' ~ (secrets  | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/' ~ (secrets  | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml'], errors='ignore') }}"
-    - "{{ lookup('ansible.builtin.first_found', [mainvars, 'vars/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/vars/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml'], errors='ignore') }}"
+    - "{{ lookup('ansible.builtin.first_found', [secrets, 'vars/' ~ (secrets | basename)], errors='ignore') }}"
+    - "{{ lookup('ansible.builtin.first_found', [mainvars, 'vars/' ~ (mainvars | basename)], errors='ignore') }}"
   roles:
     - role: deploy_ovf_esxi
       vars:
@@ -276,8 +276,8 @@
   gather_facts: false
   vars_files:
     - defaults/main.yml
-    - "{{ lookup('ansible.builtin.first_found', [secrets,  'vars/' ~ (secrets  | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/vars/' ~ (secrets  | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/' ~ (secrets  | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml'], errors='ignore') }}"
-    - "{{ lookup('ansible.builtin.first_found', [mainvars, 'vars/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/vars/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml'], errors='ignore') }}"
+    - "{{ lookup('ansible.builtin.first_found', [secrets, 'vars/' ~ (secrets | basename)], errors='ignore') }}"
+    - "{{ lookup('ansible.builtin.first_found', [mainvars, 'vars/' ~ (mainvars | basename)], errors='ignore') }}"
   tasks:
     - include_role:
         name: build_from_iso_centos
@@ -301,8 +301,8 @@
   gather_facts: false
   vars_files:
     - defaults/main.yml
-    - "{{ lookup('ansible.builtin.first_found', [secrets,  'vars/' ~ (secrets  | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/vars/' ~ (secrets  | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/' ~ (secrets  | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml'], errors='ignore') }}"
-    - "{{ lookup('ansible.builtin.first_found', [mainvars, 'vars/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/vars/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml'], errors='ignore') }}"
+    - "{{ lookup('ansible.builtin.first_found', [secrets, 'vars/' ~ (secrets | basename)], errors='ignore') }}"
+    - "{{ lookup('ansible.builtin.first_found', [mainvars, 'vars/' ~ (mainvars | basename)], errors='ignore') }}"
   roles:
     - role: build_from_iso_ubuntu
       vars:
@@ -325,8 +325,8 @@
   gather_facts: false
   vars_files:
     - defaults/main.yml
-    - "{{ lookup('ansible.builtin.first_found', [secrets,  'vars/' ~ (secrets  | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/vars/' ~ (secrets  | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/' ~ (secrets  | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml'], errors='ignore') }}"
-    - "{{ lookup('ansible.builtin.first_found', [mainvars, 'vars/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/vars/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml'], errors='ignore') }}"
+    - "{{ lookup('ansible.builtin.first_found', [secrets, 'vars/' ~ (secrets | basename)], errors='ignore') }}"
+    - "{{ lookup('ansible.builtin.first_found', [mainvars, 'vars/' ~ (mainvars | basename)], errors='ignore') }}"
   roles:
     - role: build_from_iso_proxmox
       vars:
@@ -348,8 +348,8 @@
   gather_facts: false
   vars_files:
     - defaults/main.yml
-    - "{{ lookup('ansible.builtin.first_found', [secrets,  'vars/' ~ (secrets  | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/vars/' ~ (secrets  | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/' ~ (secrets  | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml'], errors='ignore') }}"
-    - "{{ lookup('ansible.builtin.first_found', [mainvars, 'vars/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/vars/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml'], errors='ignore') }}"
+    - "{{ lookup('ansible.builtin.first_found', [secrets, 'vars/' ~ (secrets | basename)], errors='ignore') }}"
+    - "{{ lookup('ansible.builtin.first_found', [mainvars, 'vars/' ~ (mainvars | basename)], errors='ignore') }}"
   roles:
     - role: build_from_iso_xcpng
       vars:
@@ -372,8 +372,8 @@
   gather_facts: false
   vars_files:
     - defaults/main.yml
-    - "{{ lookup('ansible.builtin.first_found', [secrets,  'vars/' ~ (secrets  | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/vars/' ~ (secrets  | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/' ~ (secrets  | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml'], errors='ignore') }}"
-    - "{{ lookup('ansible.builtin.first_found', [mainvars, 'vars/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/vars/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml'], errors='ignore') }}"
+    - "{{ lookup('ansible.builtin.first_found', [secrets, 'vars/' ~ (secrets | basename)], errors='ignore') }}"
+    - "{{ lookup('ansible.builtin.first_found', [mainvars, 'vars/' ~ (mainvars | basename)], errors='ignore') }}"
   tasks:
     - set_fact:
         partner_name: "{{ lab_name }}_{{ partner }}"
@@ -408,8 +408,8 @@
   gather_facts: false
   vars_files:
     - defaults/main.yml
-    - "{{ lookup('ansible.builtin.first_found', [secrets,  'vars/' ~ (secrets  | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/vars/' ~ (secrets  | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/' ~ (secrets  | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml'], errors='ignore') }}"
-    - "{{ lookup('ansible.builtin.first_found', [mainvars, 'vars/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/vars/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml'], errors='ignore') }}"
+    - "{{ lookup('ansible.builtin.first_found', [secrets, 'vars/' ~ (secrets | basename)], errors='ignore') }}"
+    - "{{ lookup('ansible.builtin.first_found', [mainvars, 'vars/' ~ (mainvars | basename)], errors='ignore') }}"
   tasks:
     - set_fact:
         partner_name: "{{ lab_name }}_{{ partner }}"
@@ -441,8 +441,8 @@
   gather_facts: false
   vars_files:
     - defaults/main.yml
-    - "{{ lookup('ansible.builtin.first_found', [secrets,  'vars/' ~ (secrets  | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/vars/' ~ (secrets  | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/' ~ (secrets  | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml'], errors='ignore') }}"
-    - "{{ lookup('ansible.builtin.first_found', [mainvars, 'vars/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/vars/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml'], errors='ignore') }}"
+    - "{{ lookup('ansible.builtin.first_found', [secrets, 'vars/' ~ (secrets | basename)], errors='ignore') }}"
+    - "{{ lookup('ansible.builtin.first_found', [mainvars, 'vars/' ~ (mainvars | basename)], errors='ignore') }}"
   roles:
     - role: deploy_ovf_ontapselecteval
       vars:
@@ -471,15 +471,16 @@
         grid_network_gateway:  "{{lab_lan1_gateway}}"
   vars_files:
     - defaults/main.yml
-    - "{{ lookup('ansible.builtin.first_found', [secrets,  'vars/' ~ (secrets  | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/vars/' ~ (secrets  | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/' ~ (secrets  | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml'], errors='ignore') }}"
-    - "{{ lookup('ansible.builtin.first_found', [mainvars, 'vars/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/vars/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml'], errors='ignore') }}"
+    - "{{ lookup('ansible.builtin.first_found', [secrets, 'vars/' ~ (secrets | basename)], errors='ignore') }}"
+    - "{{ lookup('ansible.builtin.first_found', [mainvars, 'vars/' ~ (mainvars | basename)], errors='ignore') }}"
+
 - name: Build AIQUM from OVA
   hosts: aiqum
   gather_facts: false
   vars_files:
     - defaults/main.yml
-    - "{{ lookup('ansible.builtin.first_found', [secrets,  'vars/' ~ (secrets  | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/vars/' ~ (secrets  | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/' ~ (secrets  | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml'], errors='ignore') }}"
-    - "{{ lookup('ansible.builtin.first_found', [mainvars, 'vars/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/vars/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml'], errors='ignore') }}"
+    - "{{ lookup('ansible.builtin.first_found', [secrets, 'vars/' ~ (secrets | basename)], errors='ignore') }}"
+    - "{{ lookup('ansible.builtin.first_found', [mainvars, 'vars/' ~ (mainvars | basename)], errors='ignore') }}"
   tasks:
   - include_role:
       name: deploy_ovf_aiqum
@@ -511,8 +512,8 @@
     aiqum_zip: "{{ install_file if install_file is abs else playbook_dir ~ '/' ~ install_file }}"
   vars_files:
     - defaults/main.yml
-    - "{{ lookup('ansible.builtin.first_found', [secrets,  'vars/' ~ (secrets  | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/vars/' ~ (secrets  | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/' ~ (secrets  | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml'], errors='ignore') }}"
-    - "{{ lookup('ansible.builtin.first_found', [mainvars, 'vars/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/vars/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml'], errors='ignore') }}"
+    - "{{ lookup('ansible.builtin.first_found', [secrets, 'vars/' ~ (secrets | basename)], errors='ignore') }}"
+    - "{{ lookup('ansible.builtin.first_found', [mainvars, 'vars/' ~ (mainvars | basename)], errors='ignore') }}"
   tasks:
     - name: Check the Unified Manager installer zip ({{ install_file }})
       ansible.builtin.stat:
@@ -586,8 +587,8 @@
   gather_facts: false
   vars_files:
     - defaults/main.yml
-    - "{{ lookup('ansible.builtin.first_found', [secrets,  'vars/' ~ (secrets  | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/vars/' ~ (secrets  | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/' ~ (secrets  | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml'], errors='ignore') }}"
-    - "{{ lookup('ansible.builtin.first_found', [mainvars, 'vars/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/vars/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml'], errors='ignore') }}"
+    - "{{ lookup('ansible.builtin.first_found', [secrets, 'vars/' ~ (secrets | basename)], errors='ignore') }}"
+    - "{{ lookup('ansible.builtin.first_found', [mainvars, 'vars/' ~ (mainvars | basename)], errors='ignore') }}"
   tasks:
   # vCenter, a standalone ESXi host or Proxmox (roles/deploy_ovf_generic/README.md)
   - name: Deploy the OVF
@@ -609,8 +610,8 @@
   gather_facts: false
   vars_files:
     - defaults/main.yml
-    - "{{ lookup('ansible.builtin.first_found', [secrets,  'vars/' ~ (secrets  | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/vars/' ~ (secrets  | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/' ~ (secrets  | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml'], errors='ignore') }}"
-    - "{{ lookup('ansible.builtin.first_found', [mainvars, 'vars/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/vars/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml'], errors='ignore') }}"
+    - "{{ lookup('ansible.builtin.first_found', [secrets, 'vars/' ~ (secrets | basename)], errors='ignore') }}"
+    - "{{ lookup('ansible.builtin.first_found', [mainvars, 'vars/' ~ (mainvars | basename)], errors='ignore') }}"
   tasks:
     - include_role:
         name: configure_hpevme
@@ -624,8 +625,8 @@
   gather_facts: false
   vars_files:
     - defaults/main.yml
-    - "{{ lookup('ansible.builtin.first_found', [secrets,  'vars/' ~ (secrets  | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/vars/' ~ (secrets  | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/' ~ (secrets  | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml'], errors='ignore') }}"
-    - "{{ lookup('ansible.builtin.first_found', [mainvars, 'vars/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/vars/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml'], errors='ignore') }}"
+    - "{{ lookup('ansible.builtin.first_found', [secrets, 'vars/' ~ (secrets | basename)], errors='ignore') }}"
+    - "{{ lookup('ansible.builtin.first_found', [mainvars, 'vars/' ~ (mainvars | basename)], errors='ignore') }}"
   tasks:
     - include_role:
         name: configure_runner
@@ -640,8 +641,8 @@
   gather_facts: false
   vars_files:
     - defaults/main.yml
-    - "{{ lookup('ansible.builtin.first_found', [secrets,  'vars/' ~ (secrets  | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/vars/' ~ (secrets  | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/' ~ (secrets  | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml'], errors='ignore') }}"
-    - "{{ lookup('ansible.builtin.first_found', [mainvars, 'vars/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/vars/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml'], errors='ignore') }}"
+    - "{{ lookup('ansible.builtin.first_found', [secrets, 'vars/' ~ (secrets | basename)], errors='ignore') }}"
+    - "{{ lookup('ansible.builtin.first_found', [mainvars, 'vars/' ~ (mainvars | basename)], errors='ignore') }}"
   tasks:
     - include_role:
         name: configure_storagegrid
@@ -657,8 +658,8 @@
   gather_facts: false
   vars_files:
     - defaults/main.yml
-    - "{{ lookup('ansible.builtin.first_found', [secrets,  'vars/' ~ (secrets  | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/vars/' ~ (secrets  | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/' ~ (secrets  | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml'], errors='ignore') }}"
-    - "{{ lookup('ansible.builtin.first_found', [mainvars, 'vars/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/vars/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml'], errors='ignore') }}"
+    - "{{ lookup('ansible.builtin.first_found', [secrets, 'vars/' ~ (secrets | basename)], errors='ignore') }}"
+    - "{{ lookup('ansible.builtin.first_found', [mainvars, 'vars/' ~ (mainvars | basename)], errors='ignore') }}"
   tasks:
     - include_role:
         name: configure_vsphere
@@ -674,8 +675,8 @@
   gather_facts: false
   vars_files:
     - defaults/main.yml
-    - "{{ lookup('ansible.builtin.first_found', [secrets,  'vars/' ~ (secrets  | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/vars/' ~ (secrets  | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/' ~ (secrets  | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml'], errors='ignore') }}"
-    - "{{ lookup('ansible.builtin.first_found', [mainvars, 'vars/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/vars/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml', 'priv/' ~ (mainvars | basename | regex_replace('\\.ya?ml$', '')) ~ '.yml'], errors='ignore') }}"
+    - "{{ lookup('ansible.builtin.first_found', [secrets, 'vars/' ~ (secrets | basename)], errors='ignore') }}"
+    - "{{ lookup('ansible.builtin.first_found', [mainvars, 'vars/' ~ (mainvars | basename)], errors='ignore') }}"
   tasks:
     - include_role:
         name: stage2
