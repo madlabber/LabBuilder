@@ -55,7 +55,8 @@ esx:
   `esxcli software vib install --no-sig-check`. A VIB that asks for maintenance mode is installed
   with the host put in it for the install; that fails, with a message, when VMs are running. The
   host is only rebooted when a VIB installed in this run requires it, and then also when VMs are
-  running on it; with `reboot_esxi_host: false` it is left up and a message says so.
+  running on it; with `reboot_esxi_host: false` it is left up and a message says so. Until that
+  reboot the host still reports the old version, so each run installs the VIB again.
 - **advanced_settings**: set through the API. A wrong name stops the run.
 - **local_datastores**: a datastore that exists by name is left alone. A new one goes on the disk
   named by `device`, or on the first disk of `disk.size_gb` that has no partition on it. A disk
