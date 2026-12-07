@@ -3,7 +3,8 @@
 # (paramiko, run on this machine, through the lab runner when the lab network is isolated). The VIB
 # is put in esx_vib_staging on the host, so the host needs no datastore. The API says which VIBs the
 # host has. Upgrade only: a file is installed when the host has no VIB of that name or an older
-# version of it. When no file is, SSH is not touched.
+# version of it; with state=force also when the host has a newer one. When no file is, SSH is not
+# touched.
 - name: Find the VIB files
   ansible.builtin.stat:
     path: "{{ item if item is abs else playbook_dir ~ '/files/' ~ item }}"
@@ -50,12 +51,15 @@
   loop: "{{ esxcfg_vib_compared.results }}"
   loop_control:
     label: "{{ item.item | basename }}"
-  when: item.stdout is match('older ')
+  when:
+    - item.stdout is match('older ')
+    - state | default('present') != 'force'
 
 - name: List the VIBs to install
   ansible.builtin.set_fact:
     esxcfg_vib_todo: >-
-      {{ esxcfg_vib_compared.results | selectattr('stdout', 'match', '(install|upgrade) ')
+      {{ esxcfg_vib_compared.results
+         | selectattr('stdout', 'match', '(install|upgrade' ~ ('|older' if state | default('present') == 'force' else '') ~ ') ')
          | map(attribute='item') | list }}
 
 - name: Install the VIBs that are not there yet
@@ -101,6 +105,7 @@
                       ~ gateway_wan_ip ] if esxcfg_runner == 'lab_runner' else []) }}
           environment:
             ESX_PASSWORD: "{{ esx_password }}"
+            ESX_VIB_FORCE: "{{ '1' if state | default('present') == 'force' else '0' }}"
           delegate_to: localhost
           loop: "{{ esxcfg_vib_todo }}"
           register: esxcfg_vib_install
@@ -118,10 +123,12 @@
           delegate_to: "{{ esxcfg_runner }}"
           when: esxcfg_ssh_service is changed
 
-    # The host is only rebooted when a VIB that was installed in this run requires it
+    # reboot_esxi_host is an override. Not set: the host is rebooted when a VIB installed in this run
+    # requires it. true: always after a VIB install. false: never.
     - name: See whether a VIB asks for a reboot
       ansible.builtin.set_fact:
         esxcfg_reboot: "{{ esxcfg_vib_install.results | map(attribute='stdout') | select('search', 'reboot=1') | list | length > 0 }}"
+        esxcfg_vib_installed: "{{ esxcfg_vib_install.results | map(attribute='stdout') | select('search', 'changed=1') | list | length > 0 }}"
 
     - name: Say that the host needs a reboot
       ansible.builtin.debug:
@@ -130,12 +137,13 @@
           It was not rebooted because reboot_esxi_host is false.
       when:
         - esxcfg_reboot
+        - reboot_esxi_host is defined
         - not (reboot_esxi_host | bool)
 
     - name: Reboot the host for the new VIBs
       when:
-        - esxcfg_reboot
-        - reboot_esxi_host | bool
+        - esxcfg_vib_installed
+        - reboot_esxi_host | default(esxcfg_reboot) | bool
       block:
         - name: Reboot {{ inventory_hostname }}
           community.vmware.vmware_host_powerstate:

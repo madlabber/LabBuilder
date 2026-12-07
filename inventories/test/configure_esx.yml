@@ -43,7 +43,7 @@ all:
           # --- configure_esx ---
           # extra_vibs:
           #   - "NetAppNasPlugin.vib"          # a name in the files folder, or a full path
-          # reboot_esxi_host: true             # reboot when a newly installed VIB asks for it
+          # reboot_esxi_host: false            # never reboot for a VIB; not set, the host reboots when one requires it
           advanced_settings:
             /NFS/MaxVolumes: 256
             /Net/TcpipHeapMax: 1536

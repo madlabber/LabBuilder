@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Install one VIB file on an ESXi host over SSH, unless the host has that version or a newer one.
+With ESX_VIB_FORCE=1 in the environment a newer installed version is replaced too.
 
 Usage: esx_vib.py HOST USER VIB_FILE STAGING_DIR [PROXY_COMMAND]
        esx_vib.py --compare VIB_FILE      connects to nothing: reads the host's VIBs from stdin, as
@@ -77,7 +78,8 @@ def run(command, data=None):
 
 rc, text = run("esxcli software vib get -n '%s'" % name)
 installed = re.search(r"^\s*Version:\s*(\S+)", text, re.M)
-if rc == 0 and installed and not newer(version, installed.group(1)):
+force = os.environ.get("ESX_VIB_FORCE") == "1"
+if rc == 0 and installed and (installed.group(1) == version or not (force or newer(version, installed.group(1)))):
     print("%s: the host has %s, the file is %s, nothing to install" % (name, installed.group(1), version))
     print("changed=0 reboot=0")
     sys.exit(0)

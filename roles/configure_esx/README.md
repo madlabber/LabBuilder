@@ -34,7 +34,7 @@ esx:
 | Variable | **Default**/Example | Comments |
 |----------|---------------------|----------|
 | extra_vibs | **[]** | VIB files to install: names in the files folder, or full paths |
-| reboot_esxi_host | **true**, false | reboot the host when a VIB installed in this run requires it, and wait for it to come back. false: install, and only say that a reboot is needed |
+| reboot_esxi_host | **not set**, true, false | an override. Not set: reboot the host when a VIB installed in this run requires it, and wait for it to come back. true: always reboot after a VIB install. false: never; a message says when a reboot is needed |
 | advanced_settings | **{}** | advanced settings and their values |
 | local_datastores | **[]** | VMFS 6 datastores: `name`, and `disk.size_gb` or `device` |
 | nfs_datastores | **[]** | NFS datastores: `name`, `server`, `path` (default `/<name>`), `type` (**nfs** or nfs41) |
@@ -47,16 +47,18 @@ esx:
 
 - **extra_vibs**: the API says which VIBs the host has. Upgrade only: a file is installed when the
   host has no VIB of that name, or an older version of it. A file older than what the host has is
-  left alone, with a message. When no file is to be installed, nothing else happens. Otherwise the
+  left alone, with a message; with `state=force` it is installed over the newer one. When no file
+  is to be installed, nothing else happens. Otherwise the
   install goes over SSH, because there is no
   API module for it (`files/esx_vib.py`, which needs the paramiko Python library where LabBuilder
   runs). SSH is turned on for the install and off again if it was off. The file is copied to `/tmp`
   on the host, a ramdisk, so the host needs no datastore, and installed with
   `esxcli software vib install --no-sig-check`. A VIB that asks for maintenance mode is installed
   with the host put in it for the install; that fails, with a message, when VMs are running. The
-  host is only rebooted when a VIB installed in this run requires it, and then also when VMs are
-  running on it; with `reboot_esxi_host: false` it is left up and a message says so. Until that
-  reboot the host still reports the old version, so each run installs the VIB again.
+  host is rebooted when a VIB installed in this run requires it, also when VMs are running on it.
+  `reboot_esxi_host` overrides that: `true` reboots after every VIB install, `false` never does and
+  a message says when a reboot is needed. Until that reboot the host still reports the old version,
+  so each run installs the VIB again.
 - **advanced_settings**: set through the API. A wrong name stops the run.
 - **local_datastores**: a datastore that exists by name is left alone. A new one goes on the disk
   named by `device`, or on the first disk of `disk.size_gb` that has no partition on it. A disk
