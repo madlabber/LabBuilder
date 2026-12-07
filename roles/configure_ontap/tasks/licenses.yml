@@ -1,0 +1,18 @@
+---
+# license_keys: 28-character keys. ONTAP is given all of them on every run; the module reports a
+# change only when a package's licensing is different afterwards.
+- name: Install the license keys
+  netapp.ontap.na_ontap_license:
+    license_codes: "{{ license_keys }}"
+  delegate_to: "{{ ontapcfg_runner }}"
+  when: license_keys | default([]) | length > 0
+
+# license_files: NetApp License Files (NLF), signed JSON in a text file. Each is read on the machine
+# running LabBuilder, from the files folder or a full path, and sent as it is: the string filter
+# keeps Ansible from rewriting the JSON, which would break its signature.
+- name: Install the license files
+  netapp.ontap.na_ontap_license:
+    license_codes:
+      - "{{ lookup('ansible.builtin.file', item) | string }}"
+  delegate_to: "{{ ontapcfg_runner }}"
+  loop: "{{ license_files | default([]) }}"

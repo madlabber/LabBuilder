@@ -69,6 +69,11 @@
       ansible.builtin.set_fact:
         ontapcfg_nodes: "{{ ontapcfg_node_info.ontap_info['cluster/nodes'].records | map(attribute='name') | sort | list }}"
 
+    # First, so that what follows can use a licensed feature
+    - name: Install licenses
+      ansible.builtin.include_tasks: licenses.yml
+      when: (license_keys | default([]) + license_files | default([])) | length > 0
+
     # Only the ports the blueprint lists are moved. On a sim the second node's data port can start
     # outside the Default broadcast domain, and a LIF can't be homed on it until it is in one.
     - name: Put the listed ports in their broadcast domains

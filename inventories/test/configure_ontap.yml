@@ -66,6 +66,11 @@ all:
           # username: "admin"                   # default
           # password: "{{ lab_password }}"      # default
 
+          # More licenses than the sim was built with. Real keys and license files stay out of the
+          # repository: set these in a blueprint under inventories/priv.
+          # license_keys: ["<28-character key>", "<28-character key>"]
+          # license_files: ["NLF-cluster01.txt"]      # in the files folder, or a full path
+
           # Creates the data aggregates ONTAP recommends when the cluster has none. Leave it out
           # for a cluster that already has its aggregates.
           aggregate_auto_provision: true

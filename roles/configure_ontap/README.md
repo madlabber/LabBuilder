@@ -34,6 +34,8 @@ Everything a cluster can set (`inventories/test/configure_ontap.yml` uses most o
 | `ip_address` | required | cluster management address |
 | `username`, `password` | `admin`, `lab_password` | the login the sim build sets |
 | `nodes` | none | node names the cluster should have. One that is up but in no cluster yet is added to it; the rest of the role then waits for it. For a build that leaves nodes out, such as a second HA pair of sims |
+| `license_keys` | none | 28-character license keys, installed before anything else is configured. See Licenses below |
+| `license_files` | none | NetApp License Files (NLF) to install: a file name in the files folder, or a full path |
 | `aggregate_auto_provision` | `false` | when the cluster has no data aggregate, create the ones ONTAP recommends from its spare disks. Off by default, so a cluster's disks are never taken unasked |
 | `broadcast_domains` | none | `name`, `ports` (`node:port`), `ipspace` (`Default`): ports to put in a broadcast domain first |
 | `lifs` | none | cluster LIFs, such as intercluster: `name`, `address`, and optionally `netmask`, `home_node`, `home_port`, `ipspace` (`Default`), `service_policy` (`default-intercluster`) |
@@ -74,10 +76,20 @@ With `nodes`, each listed node is waited for until it is in the cluster or ONTAP
 available to join (up, on the cluster network, in no cluster). An available node is added by its
 cluster address, which ONTAP reports with it; the node is found by its name.
 
+## Licenses
+
+A sim gets its licenses when it is built (an `mfg_l_f` file in the files folder, or the sim role's
+`license_file`), and ONTAP Select eval has them built in. `license_keys` and `license_files` are for
+a cluster that needs more, or one LabBuilder did not build.
+
+- `license_keys` are given to ONTAP on every run. A key the cluster already has changes nothing.
+- `license_files` are read on the machine running LabBuilder and sent to ONTAP unchanged. ONTAP
+  checks the file's signature and the cluster serial number in it.
+- Keep keys and license files out of the repository: set `license_keys` in a blueprint under
+  `inventories/priv`, and keep license files in the files folder, which git ignores.
+
 ## Not done yet
 
-- A list of license keys. The sim build applies an `mfg_l_f` file from the files folder, and ONTAP
-  Select eval has its licenses built in.
 - Aggregates by hand (a list of name, node and disk count); only auto-provisioning.
 - Protocols other than NFS: an SVM can allow them, but only the NFS service is set up.
 - Removing anything: `state=absent` skips this role (a sim is removed with its VMs).
