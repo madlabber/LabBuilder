@@ -59,6 +59,10 @@ Each SVM:
 Role defaults (`defaults/main.yml`): `configure_ontap_wait` (1800 seconds for a cluster that is
 still starting), `configure_ontap_home_port` (`e0d`), `configure_ontap_volume_size_gb` (100).
 
+An ONTAP Select node has ports `e0a` to `e0c` and no `e0d`: set `configure_ontap_home_port: e0a` on
+that cluster, or `home_port` on each LIF. Its one data disk becomes an aggregate with
+`aggregate_auto_provision: true`.
+
 ## How it reaches the cluster
 
 - If the cluster's port 443 answers from the machine running LabBuilder, the tasks run there.
@@ -86,6 +90,8 @@ a cluster that needs more, or one LabBuilder did not build.
 - `license_keys` are given to ONTAP on every run. A key the cluster already has changes nothing.
 - `license_files` are read on the machine running LabBuilder and sent to ONTAP unchanged. ONTAP
   checks the file's signature and the cluster serial number in it.
+- An ONTAP Select eval node does not take a Select capacity license: ONTAP refuses the file and
+  points to ONTAP Select Deploy.
 - Keep keys and license files out of the repository: set `license_keys` in a blueprint under
   `inventories/priv`, and keep license files in the files folder, which git ignores.
 
