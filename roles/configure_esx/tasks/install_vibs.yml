@@ -1,0 +1,156 @@
+---
+# There is no API module that installs a VIB, so the install goes over SSH with files/esx_vib.py
+# (paramiko, run on this machine, through the lab runner when the lab network is isolated). The VIB
+# is put in esx_vib_staging on the host, so the host needs no datastore. The API says which VIBs are
+# already installed at the file's version: when they all are, SSH is not touched.
+- name: Find the VIB files
+  ansible.builtin.stat:
+    path: "{{ item if item is abs else playbook_dir ~ '/files/' ~ item }}"
+  delegate_to: localhost
+  loop: "{{ extra_vibs }}"
+  register: esxcfg_vib_files
+
+- name: Stop when a VIB file is missing
+  ansible.builtin.fail:
+    msg: "extra_vibs: {{ item.item }} was not found (a name is looked for in the files folder)."
+  loop: "{{ esxcfg_vib_files.results }}"
+  loop_control:
+    label: "{{ item.item }}"
+  when: not item.stat.exists
+
+- name: Read each VIB file's name and version
+  ansible.builtin.command:
+    argv: ["{{ ansible_playbook_python }}", "{{ role_path }}/files/esx_vib.py", "--describe", "{{ item }}"]
+  delegate_to: localhost
+  loop: "{{ esxcfg_vib_files.results | map(attribute='stat.path') | list }}"
+  register: esxcfg_vib_described
+  changed_when: false
+
+- name: Read the VIBs the host has
+  community.vmware.vmware_host_package_info:
+    hostname: "{{ esxcfg_address }}"
+    username: "{{ esx_username }}"
+    password: "{{ esx_password }}"
+    validate_certs: no
+    esxi_hostname: "{{ esxcfg_address }}"
+  delegate_to: "{{ esxcfg_runner }}"
+  register: esxcfg_packages
+
+- name: List the VIBs to install
+  ansible.builtin.set_fact:
+    esxcfg_vib_todo: >-
+      {{ esxcfg_vib_described.results
+         | rejectattr('stdout', 'in', (esxcfg_packages.hosts_package_info.values() | first)
+                                      | map(attribute='name')
+                                      | zip((esxcfg_packages.hosts_package_info.values() | first) | map(attribute='version'))
+                                      | map('join', ' ') | list)
+         | map(attribute='item') | list }}
+
+- name: Install the VIBs that are not there yet
+  when: esxcfg_vib_todo | length > 0
+  block:
+    - name: Check that paramiko is installed for {{ ansible_playbook_python }}
+      ansible.builtin.command:
+        argv: ["{{ ansible_playbook_python }}", "-c", "import paramiko"]
+      delegate_to: localhost
+      changed_when: false
+      failed_when: false
+      register: esxcfg_paramiko
+
+    - name: Stop if paramiko is missing
+      ansible.builtin.fail:
+        msg: >-
+          extra_vibs needs the paramiko Python library for {{ ansible_playbook_python }}.
+          Install it with: {{ ansible_playbook_python }} -m pip install paramiko
+      when: esxcfg_paramiko.rc != 0
+
+    - name: Turn on SSH on the host for the install
+      community.vmware.vmware_host_service_manager:
+        hostname: "{{ esxcfg_address }}"
+        username: "{{ esx_username }}"
+        password: "{{ esx_password }}"
+        validate_certs: no
+        esxi_hostname: "{{ esxcfg_address }}"
+        service_name: TSM-SSH
+        state: present
+      delegate_to: "{{ esxcfg_runner }}"
+      register: esxcfg_ssh_service
+
+    - name: Install the VIBs and put SSH back
+      block:
+        - name: Install each VIB
+          ansible.builtin.command:
+            argv: >-
+              {{ [ansible_playbook_python, role_path ~ '/files/esx_vib.py', esxcfg_address, esx_username,
+                  item, esx_vib_staging]
+                 + ([ 'ssh -W ' ~ esxcfg_address ~ ':22 -p ' ~ lab_runner_port | default(22)
+                      ~ ' -i ' ~ (runner_ssh_key | default('~/.ssh/labbuilder_stage2') | expanduser)
+                      ~ ' -o BatchMode=yes -o UserKnownHostsFile=/dev/null -o StrictHostKeyChecking=no root@'
+                      ~ gateway_wan_ip ] if esxcfg_runner == 'lab_runner' else []) }}
+          environment:
+            ESX_PASSWORD: "{{ esx_password }}"
+          delegate_to: localhost
+          loop: "{{ esxcfg_vib_todo }}"
+          register: esxcfg_vib_install
+          changed_when: "'changed=1' in esxcfg_vib_install.stdout"
+      always:
+        - name: Turn SSH off again
+          community.vmware.vmware_host_service_manager:
+            hostname: "{{ esxcfg_address }}"
+            username: "{{ esx_username }}"
+            password: "{{ esx_password }}"
+            validate_certs: no
+            esxi_hostname: "{{ esxcfg_address }}"
+            service_name: TSM-SSH
+            state: absent
+          delegate_to: "{{ esxcfg_runner }}"
+          when: esxcfg_ssh_service is changed
+
+    - name: See whether a VIB asks for a reboot
+      ansible.builtin.set_fact:
+        esxcfg_reboot: "{{ esxcfg_vib_install.results | map(attribute='stdout') | select('search', 'reboot=1') | list | length > 0 }}"
+
+    - name: Say that the host needs a reboot
+      ansible.builtin.debug:
+        msg: >-
+          {{ inventory_hostname }} needs a reboot before the new VIBs are in use.
+          Set reboot_esxi_host: true on the host to have LabBuilder do it.
+      when:
+        - esxcfg_reboot
+        - not (reboot_esxi_host | bool)
+
+    - name: Reboot the host for the new VIBs
+      when:
+        - esxcfg_reboot
+        - reboot_esxi_host | bool
+      block:
+        - name: Reboot {{ inventory_hostname }}
+          community.vmware.vmware_host_powerstate:
+            hostname: "{{ esxcfg_address }}"
+            username: "{{ esx_username }}"
+            password: "{{ esx_password }}"
+            validate_certs: no
+            esxi_hostname: "{{ esxcfg_address }}"
+            state: reboot-host
+            force: true
+          delegate_to: "{{ esxcfg_runner }}"
+
+        - name: Wait for the host to go down
+          ansible.builtin.wait_for:
+            host: "{{ esxcfg_address }}"
+            port: 443
+            state: stopped
+            timeout: 600
+          delegate_to: "{{ esxcfg_runner }}"
+
+        - name: Wait for the host's API to come back
+          community.vmware.vmware_about_info:
+            hostname: "{{ esxcfg_address }}"
+            username: "{{ esx_username }}"
+            password: "{{ esx_password }}"
+            validate_certs: no
+          delegate_to: "{{ esxcfg_runner }}"
+          register: esxcfg_about
+          until: esxcfg_about is succeeded
+          retries: "{{ (configure_esx_wait | int / 30) | int }}"
+          delay: 30
