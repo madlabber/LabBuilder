@@ -178,7 +178,7 @@
       ansible.builtin.shell: |
         set -o pipefail
         ansible-doc -t module -F community.vmware |
-          awk '$1 == "community.vmware.vmware_deploy_ovf" { print $2 }'
+          awk '$1 == "community.vmware.vmware_deploy_ovf" { sub(/^[^ ]+ +/, ""); print }'
       args:
         executable: /bin/bash
       register: deploy_ovf_module_path
