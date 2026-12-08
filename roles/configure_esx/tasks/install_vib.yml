@@ -1,0 +1,72 @@
+---
+# One VIB file (esxcfg_vib), on the host over SSH. A dry run of the install says what the file would
+# do: nothing (the host has this version, running or waiting for a reboot), add a VIB, or replace
+# one. A VIB that would replace one is put in with "vib update", which only takes a newer version;
+# with state=force, with "vib install", which also takes an older one.
+# "|| exit 1": ssh's own failures exit 255, so a command's failure must not.
+- name: Copy {{ esxcfg_vib | basename }} to the host
+  ansible.builtin.copy:
+    src: "{{ esxcfg_vib }}"
+    dest: "{{ esx_vib_staging }}/{{ esxcfg_vib | basename }}"
+    mode: "0600"
+  changed_when: false   # staged for the install and removed after it
+
+- name: Install {{ esxcfg_vib | basename }}
+  vars:
+    esxcfg_vib_command: >-
+      esxcli software vib {{ 'install' if esxcfg_vib_old == '' or state | default('present') == 'force' else 'update' }}
+      -v '{{ esx_vib_staging }}/{{ esxcfg_vib | basename }}' --no-sig-check || exit 1
+  block:
+    - name: See what {{ esxcfg_vib | basename }} would do
+      ansible.builtin.raw: "esxcli software vib install -v '{{ esx_vib_staging }}/{{ esxcfg_vib | basename }}' --no-sig-check --dry-run || exit 1"
+      register: esxcfg_vib_dry
+      changed_when: false
+
+    - name: Read the dry run
+      ansible.builtin.set_fact:
+        esxcfg_vib_new: >-
+          {{ esxcfg_vib_dry.stdout | regex_findall('VIBs Installed: *([^\r\n]*)') | first | default('') | trim }}
+        esxcfg_vib_old: >-
+          {{ esxcfg_vib_dry.stdout | regex_findall('VIBs Removed: *([^\r\n]*)') | first | default('') | trim }}
+
+    - name: Install {{ esxcfg_vib_new | default('it') }}
+      ansible.builtin.raw: "{{ esxcfg_vib_command }}"
+      register: esxcfg_vib_run
+      changed_when: "esxcfg_vib_run.stdout is search('VIBs Installed: *\\S')"
+      when: esxcfg_vib_new != ''
+  rescue:
+    - name: Stop on esxcli's error
+      ansible.builtin.fail:
+        msg: >-
+          {{ esxcfg_vib | basename }} was not installed on {{ inventory_hostname }}:
+          {{ ansible_failed_result.stdout | default(ansible_failed_result.msg) | trim }}
+      when: "'MaintenanceModeError' not in ansible_failed_result.stdout | default('')"
+
+    # This VIB can only go in with the host in maintenance mode: enter it, install, leave it again
+    - name: Put the host in maintenance mode for {{ esxcfg_vib | basename }}
+      ansible.builtin.raw: "esxcli system maintenanceMode set --enable true --timeout 300 || exit 1"
+
+    - name: Install in maintenance mode
+      block:
+        - name: Install {{ esxcfg_vib | basename }} in maintenance mode
+          ansible.builtin.raw: "{{ esxcfg_vib_command }}"
+          register: esxcfg_vib_run
+          changed_when: "esxcfg_vib_run.stdout is search('VIBs Installed: *\\S')"
+      always:
+        - name: Take the host out of maintenance mode
+          ansible.builtin.raw: "esxcli system maintenanceMode set --enable false || exit 1"
+
+- name: Note what {{ esxcfg_vib | basename }} did
+  ansible.builtin.set_fact:
+    esxcfg_vib_installed: "{{ esxcfg_vib_installed or esxcfg_vib_run is changed }}"
+    esxcfg_reboot: "{{ esxcfg_reboot or esxcfg_vib_run.stdout is search('Reboot Required: *true') }}"
+  when: esxcfg_vib_new != ''
+
+- name: Say why {{ esxcfg_vib | basename }} was left out
+  ansible.builtin.debug:
+    msg: >-
+      {{ esxcfg_vib | basename }} ({{ esxcfg_vib_new }}) is not installed: {{ inventory_hostname }} has
+      {{ esxcfg_vib_old }}, and the file is not a newer version of it. state=force installs it anyway.
+  when:
+    - esxcfg_vib_new != ''
+    - esxcfg_vib_run is not changed

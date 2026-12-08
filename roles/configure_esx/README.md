@@ -45,23 +45,23 @@ esx:
 
 ## What each one does
 
-- **extra_vibs**: the API says which VIBs the host has. Upgrade only: a file is installed when the
-  host has no VIB of that name, or an older version of it. A file older than what the host has is
-  left alone, with a message; with `state=force` it is installed over the newer one. When no file
-  is to be installed, nothing else happens. Otherwise the
-  install goes over SSH, because there is no
-  API module for it (`files/esx_vib.py`, which needs the paramiko Python library where LabBuilder
-  runs). SSH is turned on for the install and off again if it was off. The file is copied to `/tmp`
-  on the host, a ramdisk, so the host needs no datastore, and installed with
-  `esxcli software vib install --no-sig-check`. A VIB that asks for maintenance mode is installed
-  with the host put in it for the install; that fails, with a message, when VMs are running. The
+- **extra_vibs**: there is no API module that installs a VIB, so `esxcli` does it on the host over
+  SSH (see below). Each file is copied to `/tmp` on the host, a ramdisk, so the host needs no
+  datastore, and removed again afterwards. `esxcli` itself says what a file would do (a dry run of
+  the install). Upgrade only: a file is installed when the host has no VIB of that name
+  (`esxcli software vib install --no-sig-check`), or an older version of it (`esxcli software vib
+  update`). A file older than what the host has is left alone, with a message; with `state=force`
+  it is installed over the newer one. A VIB that asks for maintenance mode is installed with the
+  host put in it for the install; that fails, with a message, when VMs are running. The
   host is rebooted when a VIB installed in this run requires it, also when VMs are running on it.
   `reboot_esxi_host` overrides that: `true` reboots after every VIB install, `false` never does and
-  a message says when a reboot is needed. Until that reboot the host still reports the old version,
-  so each run installs the VIB again.
+  a message says when a reboot is needed. A VIB that is installed and waiting for that reboot
+  counts as installed: a later run does not install it again, and does not reboot the host for it.
 - **advanced_settings**: set through the API. A wrong name stops the run.
 - **local_datastores**: a datastore that exists by name is left alone. A new one goes on the disk
-  named by `device`, or on the first disk of `disk.size_gb` that has no partition on it. A disk
+  named by `device`, or on the first disk of `disk.size_gb` that has no partition on it. The API
+  modules do not say what is on a disk, so for a datastore given by size the host is asked over
+  SSH (`esxcli` for the disks, `partedUtil` for each partition table). A disk
   with a partition on it is only used when it is named, and a disk that holds a datastore is
   refused. On a host `build_from_iso_esx` builds, give `disk.size_gb`: that role reads it too.
 - **nfs_datastores**: mounted through the API. The export has to be there already.
@@ -71,10 +71,16 @@ esx:
 - If the host's port 443 answers from the machine running LabBuilder, the tasks run there.
 - If not (the lab network is isolated), they run on the lab runner: the Ansible VM named by
   `lab_runner_hostname`, set up by `roles/configure_runner`. LabBuilder reaches it at the gateway's
-  WAN address (`tasks/lab_runner.yml`). The SSH connection for a VIB goes through it too.
+  WAN address (`tasks/lab_runner.yml`).
 - If neither works, the host is skipped with a message.
 
 A host that was just built is waited for, up to `configure_esx_wait`.
+
+Everything goes through the host's API except VIBs and the search for a blank disk. Those run
+commands on the host with Ansible's own SSH connection, as `root` with the host's password, and
+through the lab runner in an isolated lab. SSH is turned on on the host for them and off again if
+it was off. Password logins need ansible-core 2.19 or newer where LabBuilder runs, or `sshpass`
+with an older one.
 
 ## Not done yet
 

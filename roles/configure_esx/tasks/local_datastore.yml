@@ -2,46 +2,49 @@
 # A datastore that is already there by name is left alone. A new one goes on the disk the blueprint
 # names (device), or on the first blank disk of the size it gives (disk.size_gb, as in
 # build_from_iso_esx): a disk with a partition on it is never picked by size.
-- name: Read the host's datastores and blank disks
-  ansible.builtin.script:
-    cmd: "esx_disks.py {{ esxcfg_address }} {{ esx_username }}"
-    executable: "{{ esxcfg_python }}"
-  environment:
-    ESX_PASSWORD: "{{ esx_password }}"
-  delegate_to: "{{ esxcfg_runner }}"
-  register: esxcfg_disks_raw
-  changed_when: false
-
-- name: Pick the disk for {{ esxcfg_datastore.name }}
-  ansible.builtin.set_fact:
-    esxcfg_disks: "{{ esxcfg_disks_raw.stdout | from_json }}"
-    esxcfg_device: >-
-      {{ esxcfg_datastore.device
-         | default((esxcfg_disks_raw.stdout | from_json).blank_disks
-                   | selectattr('size_mb', 'equalto', (esxcfg_datastore.disk.size_gb | default(0) | int) * 1024)
-                   | map(attribute='name') | first | default('')) }}
-
-- name: Stop when there is no blank disk for {{ esxcfg_datastore.name }}
-  ansible.builtin.fail:
-    msg: >-
-      local_datastores: {{ esxcfg_datastore.name }} is not on {{ inventory_hostname }} yet, and the host has
-      no blank {{ esxcfg_datastore.disk.size_gb | default('?') }} GB disk for it. Blank disks:
-      {{ esxcfg_disks.blank_disks | map(attribute='name') | zip(esxcfg_disks.blank_disks | map(attribute='size_mb')) | map('join', ' ') | join(' MB, ') or 'none' }}.
-      Name the disk with device: to use one that is not blank.
-  when:
-    - esxcfg_datastore.name not in esxcfg_disks.datastores
-    - esxcfg_device == ''
-
-- name: Create the datastore {{ esxcfg_datastore.name }}
-  community.vmware.vmware_host_datastore:
+- name: Read the host's datastores
+  community.vmware.vmware_datastore_info:
     hostname: "{{ esxcfg_address }}"
     username: "{{ esx_username }}"
     password: "{{ esx_password }}"
     validate_certs: no
-    datastore_name: "{{ esxcfg_datastore.name }}"
-    datastore_type: vmfs
-    vmfs_device_name: "{{ esxcfg_device }}"
-    vmfs_version: 6
-    state: present
+    datacenter: ha-datacenter
   delegate_to: "{{ esxcfg_runner }}"
-  when: esxcfg_datastore.name not in esxcfg_disks.datastores
+  register: esxcfg_datastores
+
+- name: Add the datastore {{ esxcfg_datastore.name }} when it is not there
+  when: esxcfg_datastore.name not in esxcfg_datastores.datastores | map(attribute='name') | list
+  block:
+    - name: Find the host's blank disks
+      ansible.builtin.include_tasks: blank_disks.yml
+      when: esxcfg_datastore.device is not defined
+
+    - name: Pick the disk for {{ esxcfg_datastore.name }}
+      ansible.builtin.set_fact:
+        esxcfg_device: >-
+          {{ esxcfg_datastore.device
+             | default(esxcfg_blank_disks | default([])
+                       | selectattr('Size', 'equalto', (esxcfg_datastore.disk.size_gb | default(0) | int * 1024) | string)
+                       | map(attribute='Device') | first | default('')) }}
+
+    - name: Stop when there is no blank disk for {{ esxcfg_datastore.name }}
+      ansible.builtin.fail:
+        msg: >-
+          local_datastores: {{ esxcfg_datastore.name }} is not on {{ inventory_hostname }} yet, and the host has
+          no blank {{ esxcfg_datastore.disk.size_gb | default('?') }} GB disk for it. Blank disks:
+          {{ esxcfg_blank_disks | map(attribute='Device') | zip(esxcfg_blank_disks | map(attribute='Size')) | map('join', ' ') | join(' MB, ') or 'none' }}.
+          Name the disk with device: to use one that is not blank.
+      when: esxcfg_device == ''
+
+    - name: Create the datastore {{ esxcfg_datastore.name }}
+      community.vmware.vmware_host_datastore:
+        hostname: "{{ esxcfg_address }}"
+        username: "{{ esx_username }}"
+        password: "{{ esx_password }}"
+        validate_certs: no
+        datastore_name: "{{ esxcfg_datastore.name }}"
+        datastore_type: vmfs
+        vmfs_device_name: "{{ esxcfg_device }}"
+        vmfs_version: 6
+        state: present
+      delegate_to: "{{ esxcfg_runner }}"

@@ -15,7 +15,6 @@
 - name: Run the tasks from here
   ansible.builtin.set_fact:
     esxcfg_runner: localhost
-    esxcfg_python: "{{ ansible_playbook_python }}"
   when: esxcfg_direct is succeeded
 
 - name: Go through the lab runner
@@ -38,7 +37,6 @@
     - name: Run the tasks on the lab runner
       ansible.builtin.set_fact:
         esxcfg_runner: lab_runner
-        esxcfg_python: "{{ hostvars['lab_runner'].ansible_python_interpreter }}"
       when:
         - lab_runner_name != ''
         - esxcfg_via_runner is succeeded
