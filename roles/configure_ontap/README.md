@@ -36,6 +36,7 @@ Everything a cluster can set (`inventories/test/configure_ontap.yml` uses most o
 | `nodes` | none | node names the cluster should have. One that is up but in no cluster yet is added to it; the rest of the role then waits for it. For a build that leaves nodes out, such as a second HA pair of sims |
 | `license_keys` | none | 28-character license keys, installed before anything else is configured. See Licenses below |
 | `license_files` | none | NetApp License Files (NLF) to install: a file name in the files folder, or a full path |
+| `ntp_servers` | `[lab_lan1_dns_ip]` | the cluster's NTP servers: the domain controller unless listed here. Servers are added, never removed; `[]` leaves the cluster's time alone |
 | `aggregates` | none | data aggregates laid out by hand: `name`, `node`, `disk_count` (parity disks included), and optionally `raid_type`, `raid_size`, `disk_class`. One that exists is left alone; a larger `disk_count` adds disks |
 | `aggregate_auto_provision` | `false` | when the cluster has no data aggregate, create the ones ONTAP recommends from its spare disks. Off by default, so a cluster's disks are never taken unasked |
 | `broadcast_domains` | none | `name`, `ports` (`node:port`), `ipspace` (`Default`): ports to put in a broadcast domain first |
@@ -91,7 +92,9 @@ lists. For Hyper-V over SMB:
   `Administrator` and `lab_password`: a login that may add a computer to the domain. `cifs.ou` is
   where the computer account goes (ONTAP's default is `CN=Computers`).
 - The domain controller has to be up: ONTAP finds it through the SVM's DNS servers, which default
-  to the lab's. The cluster's clock has to be within five minutes of the domain controller's.
+  to the lab's.
+- The cluster's clock has to be within five minutes of the domain controller's. The cluster takes
+  its time from the domain controller for that, unless `ntp_servers` says otherwise.
 - A Windows Server 2025 domain controller needs Windows updates first. On the release build
   (26100.1742, the eval ISO) ONTAP cannot join the domain: the CIFS server task stops with
   `Kerberos Error: Message stream modified` (NetApp CONTAP-347583).

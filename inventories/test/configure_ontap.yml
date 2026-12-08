@@ -71,6 +71,9 @@ all:
           # license_keys: ["<28-character key>", "<28-character key>"]
           # license_files: ["NLF-cluster01.txt"]      # in the files folder, or a full path
 
+          # The cluster's NTP servers. Omitted, it is the domain controller; [] leaves the time alone.
+          # ntp_servers: ["192.168.0.1"]
+
           # Creates the data aggregates ONTAP recommends when the cluster has none. Leave it out
           # for a cluster that already has its aggregates.
           aggregate_auto_provision: true
