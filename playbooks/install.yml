@@ -5,6 +5,7 @@
   vars:
     project_root: "{{ (playbook_dir + '/..') | realpath }}"
     ansible_python_interpreter: "{{ ansible_playbook_python }}"
+    homebrew_packages: [mtools, xorriso, qemu, binutils]
 
   tasks:
     - name: Update apt package cache on Debian/Ubuntu
@@ -26,7 +27,7 @@
         'Nothing to do.' not in pip_pkg_install.stdout and
         '0 upgraded, 0 newly installed' not in pip_pkg_install.stdout
       become: true
-      when: ansible_playbook_python == '/usr/bin/python3'
+      when: ansible_playbook_python == '/usr/bin/python3' and ansible_facts['os_family'] != 'Darwin'
 
     - name: Install local Python dependencies on control node
       ansible.builtin.pip:
@@ -34,6 +35,25 @@
         editable: true
         extra_args: "{{ '--break-system-packages' if ansible_playbook_python == '/usr/bin/python3' else omit }}"
       become: "{{ ansible_playbook_python == '/usr/bin/python3' }}"
+      when: ansible_facts['os_family'] != 'Darwin'
+
+    # macOS: no sudo. Outside a venv, Homebrew's Python needs --user --break-system-packages (PEP 668).
+    - name: Check whether Ansible's Python is a virtual environment on macOS
+      ansible.builtin.command:
+        argv:
+          - "{{ ansible_playbook_python }}"
+          - -c
+          - "import sys; print(sys.prefix != sys.base_prefix)"
+      register: playbook_python_venv
+      changed_when: false
+      when: ansible_facts['os_family'] == 'Darwin'
+
+    - name: Install local Python dependencies on control node (macOS)
+      ansible.builtin.pip:
+        name: "{{ project_root }}"
+        editable: true
+        extra_args: "{{ '--user --break-system-packages' if playbook_python_venv.stdout | trim == 'False' else omit }}"
+      when: ansible_facts['os_family'] == 'Darwin'
 
     - name: Check for missing system packages via bindep
       ansible.builtin.command:
@@ -47,12 +67,30 @@
       register: bindep_check
       changed_when: false
       failed_when: bindep_check.rc not in [0, 1]
+      when: ansible_facts['os_family'] != 'Darwin'
 
     - name: Install missing OS packages via native package manager CLI
       ansible.builtin.command:
         argv: "{{ [ansible_facts['pkg_mgr'], 'install', '-y'] + bindep_check.stdout_lines }}"
       become: true
-      when: bindep_check.stdout_lines | length > 0
+      when:
+        - ansible_facts['os_family'] != 'Darwin'
+        - bindep_check.stdout_lines | length > 0
+
+    # bindep does not know Homebrew, so the macOS packages are listed here
+    - name: List installed Homebrew packages on macOS
+      ansible.builtin.command:
+        cmd: brew list -1
+      register: brew_installed
+      changed_when: false
+      when: ansible_facts['os_family'] == 'Darwin'
+
+    - name: Install missing packages via Homebrew
+      ansible.builtin.command:
+        argv: "{{ ['brew', 'install'] + (homebrew_packages | difference(brew_installed.stdout_lines)) }}"
+      when:
+        - ansible_facts['os_family'] == 'Darwin'
+        - homebrew_packages | difference(brew_installed.stdout_lines) | length > 0
 
     - name: Install community.general
       ansible.builtin.command:
@@ -118,13 +156,21 @@
       become: true
       when: ansible_facts['pkg_mgr'] == "apt"
 
+    # the cask also puts a drawio command in Homebrew's bin
+    - name: Install draw.io Desktop via Homebrew Cask
+      ansible.builtin.command:
+        cmd: brew install --cask drawio
+      when:
+        - ansible_facts['os_family'] == 'Darwin'
+        - "'drawio' not in brew_installed.stdout_lines"
+
     # it might need a symlink
     - name: Create symlink for draw.io binary if it doesn't exist
       ansible.builtin.file:
         src: /opt/drawio/drawio
         dest: /usr/local/bin/drawio
         state: link
-      when: not (ansible_facts['files']['/usr/local/bin/drawio'] is defined)
+      when: not (ansible_facts['files']['/usr/local/bin/drawio'] is defined) and ansible_facts['os_family'] != 'Darwin'
       become: true
 
     # Patch default 10s socket timeout in vmware_deploy_ovf to prevent large OVA upload timeouts

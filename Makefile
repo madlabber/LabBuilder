@@ -15,10 +15,15 @@ configure:
 	nano vars/$$NAME.yml
 
 # Only pass -K if we are not already root and sudo requires a password
-BECOME_FLAG := $(shell [ "$$(id -u)" -eq 0 ] || sudo -n true 2>/dev/null || echo "-K")
+# Never on macOS: Homebrew does not run under sudo
+BECOME_FLAG := $(shell [ "$$(uname -s)" = Darwin ] || [ "$$(id -u)" -eq 0 ] || sudo -n true 2>/dev/null || echo "-K")
 
 install:
-	@if ! command -v ansible-playbook >/dev/null 2>&1; then \
+	@if [ "$$(uname -s)" = Darwin ] && ! command -v brew >/dev/null 2>&1; then \
+		echo "Homebrew not found; install it from https://brew.sh, then run make install again" >&2; \
+		exit 1; \
+	fi; \
+	if ! command -v ansible-playbook >/dev/null 2>&1; then \
 		echo "ansible-playbook not found; bootstrapping Python dependencies..."; \
 		if ! python3 -m pip --version >/dev/null 2>&1; then \
 			if command -v dnf >/dev/null 2>&1; then \
@@ -31,6 +36,9 @@ install:
 		fi; \
 		if [ -n "$$VIRTUAL_ENV" ]; then \
 			python3 -m pip install -e .; \
+		elif [ "$$(uname -s)" = Darwin ]; then \
+			python3 -m pip install --user --break-system-packages -e .; \
+			PATH="$$(python3 -m site --user-base)/bin:$$PATH"; \
 		else \
 			$(SUDO) python3 -m pip install -e .; \
 		fi; \
