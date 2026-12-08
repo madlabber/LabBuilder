@@ -27,7 +27,7 @@ Each datastore:
 | `path` | `/<name>` | the export |
 | `type` | none | `nfs` (NFS v3) or `nfs41` (NFS v4.1), as on `configure_vsphere`. Without it Proxmox picks the version |
 | `options` | none | NFS mount options, such as `vers=4.2`. Used instead of `type` |
-| `content` | `[images, rootdir]` | what the storage holds: `images`, `rootdir`, `iso`, `vztmpl`, `backup`, `snippets`, `import` |
+| `content` | `[images, rootdir, iso]` | what the storage holds: `images`, `rootdir`, `iso`, `vztmpl`, `backup`, `snippets`, `import` |
 | `nodes` | this host | the Proxmox nodes that use the storage. Hosts joined into one Proxmox cluster share their storage list: put the datastore on one of them and list every node here |
 
 Role defaults (`defaults/main.yml`): `configure_proxmox_wait` (1800 seconds for a host that is still
