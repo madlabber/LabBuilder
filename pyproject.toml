@@ -19,8 +19,7 @@ dependencies = [
     "jmespath",
     "proxmoxer",
     "passlib",
-    "bcrypt<4.0.1; sys_platform != 'darwin'",
-    "bcrypt; sys_platform == 'darwin'",
+    "bcrypt",
     "netaddr",
 ]
 
