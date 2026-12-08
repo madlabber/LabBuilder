@@ -1,7 +1,7 @@
 # configure_ontap
 
 Configures ONTAP clusters as shared storage once everything is built: data aggregates, SVMs, LIFs,
-the NFS service, export policies and volumes. main.yml runs it for each host in the
+the NFS service, export policies, volumes, and for SMB a CIFS server and shares. main.yml runs it for each host in the
 `ontap_clusters` group, after the lab runner is set up and before Configure vSphere, so the
 datastores that role mounts (`nfs_datastores`) are already exported. Reruns leave what's already
 there alone.
@@ -48,13 +48,15 @@ Each SVM:
 | Setting | Default | |
 |---|---|---|
 | `name` | required | |
-| `allowed_protocols` | `["nfs"]` | |
+| `allowed_protocols` | `["nfs"]` | `nfs`, `cifs` (SMB), or both |
 | `aggr_list` | every data aggregate | aggregates the SVM may use |
 | `dns_domains`, `dns_servers` | `lab_domain_name`, `lab_lan1_dns_ip` | |
 | `nfs` | `{ v3: true, v4: true, v41: true }` | the NFS service is started when `nfs` is an allowed protocol |
+| `cifs` | see SMB below | the CIFS server, created when `cifs` is an allowed protocol: `name`, `domain`, `username`, `password`, `ou` |
 | `lifs` | none | `name`, `address`, and optionally `netmask` (`lab_lan1_netmask`), `home_node` (the first node), `home_port` (`e0d`), `service_policy` (`default-data-files`) |
 | `export_policies` | one rule on `default` | `name` and `rules`: `rule_index`, `client_match`, `ro_rule`, `rw_rule`, `super_user_security`, `protocol`. Omitted, the `default` policy gets one rule that lets the lab LAN (`lab_lan1_gateway`'s /24) read and write |
-| `volumes` | none | `name`, and optionally `size` (100), `size_unit` (`gb`), `aggregate` (the first data aggregate), `junction_path` (`/<name>`), `export_policy` (`default`), `space_guarantee` (`none`), `snapshot_policy` (`default`), `unix_permissions` |
+| `volumes` | none | `name`, and optionally `size` (100), `size_unit` (`gb`), `aggregate` (the first data aggregate), `junction_path` (`/<name>`), `export_policy` (`default`), `space_guarantee` (`none`), `snapshot_policy` (`default`), `unix_permissions`, `security_style` (`ntfs` on an SVM that allows `cifs` and not `nfs`; otherwise ONTAP's choice) |
+| `shares` | none | SMB shares: `name`, and optionally `path` (`/<name>`), `comment`, `continuously_available`, `unix_symlink` (`local`, `widelink` or `disable`) |
 
 Role defaults (`defaults/main.yml`): `configure_ontap_wait` (1800 seconds for a cluster that is
 still starting), `configure_ontap_home_port` (`e0d`), `configure_ontap_volume_size_gb` (100).
@@ -62,6 +64,40 @@ still starting), `configure_ontap_home_port` (`e0d`), `configure_ontap_volume_si
 An ONTAP Select node has ports `e0a` to `e0c` and no `e0d`: set `configure_ontap_home_port: e0a` on
 that cluster, or `home_port` on each LIF. Its one data disk becomes an aggregate with
 `aggregate_auto_provision: true`.
+
+## SMB
+
+An SVM that allows `cifs` gets a CIFS server in the lab's Active Directory domain, and the shares it
+lists. For Hyper-V over SMB:
+
+```yaml
+      extra_dns_records:
+        - { name: smb01, ip: 192.168.0.118 }   # the CIFS server's name, for roles/configure_dns
+      svms:
+        - name: svm_smb01
+          allowed_protocols: ["cifs"]
+          lifs:
+            - { name: lif_smb01, address: 192.168.0.118 }
+          cifs: { name: SMB01 }
+          volumes:
+            - { name: vm01, size: 500 }                     # NTFS security style
+          shares:
+            - { name: vm01, continuously_available: true }  # \\smb01\vm01
+```
+
+- `cifs.name` is the server's name in the domain, at most 15 characters. Omitted, it is the SVM's
+  name with `-` for `_`.
+- `cifs.domain` defaults to `lab_domain_name`, and `cifs.username` and `cifs.password` to
+  `Administrator` and `lab_password`: a login that may add a computer to the domain. `cifs.ou` is
+  where the computer account goes (ONTAP's default is `CN=Computers`).
+- The domain controller has to be up: ONTAP finds it through the SVM's DNS servers, which default
+  to the lab's. The cluster's clock has to be within five minutes of the domain controller's.
+- ONTAP does not register the server's name in DNS. `extra_dns_records` on the cluster gives it to
+  `roles/configure_dns`, as above.
+- A share with `continuously_available: true` is for Hyper-V or SQL Server over SMB. ONTAP does not
+  allow symlinks on such a share, so they are turned off unless `unix_symlink` says otherwise.
+- A new share has ONTAP's default permission, Everyone / Full Control, and a new NTFS volume lets
+  Everyone write. Tighter permissions are set from Windows, or with `extra_commands`.
 
 ## How it reaches the cluster
 
@@ -97,7 +133,8 @@ a cluster that needs more, or one LabBuilder did not build.
 
 ## Not done yet
 
-- Protocols other than NFS: an SVM can allow them, but only the NFS service is set up.
+- Protocols other than NFS and SMB: an SVM can allow them, but only those two services are set up.
+- SMB: share permissions, and a CIFS server in a workgroup (the module can't create one over REST).
 - Removing anything: `state=absent` skips this role (a sim is removed with its VMs).
 
 Author Information

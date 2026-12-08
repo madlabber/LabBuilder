@@ -1,5 +1,5 @@
 ## This blueprint tests the configure_ontap role (roles/configure_ontap): it builds a two-node ONTAP
-## simulator in lab_test and configures the cluster as shared NFS storage.
+## simulator in lab_test and configures the cluster as shared NFS storage, with one SVM for SMB.
 ## The role configures each cluster in the ontap_clusters group, in-band if cluster management is
 ## reachable, or through the lab runner if it is not.
 ## The minimum is enough to create shared storage for VMware or Proxmox labs and lab hosting
@@ -90,6 +90,10 @@ all:
           # extra_commands:
           #   - "vserver nfs modify -vserver svm_nfs01 -showmount enabled"
 
+          # The CIFS server's name for roles/configure_dns: ONTAP does not register it in DNS
+          extra_dns_records:
+            - { name: "smb01", ip: "192.168.0.118" }
+
           # Cluster LIFs
           lifs:
             - name: cluster01_01_ic
@@ -153,3 +157,23 @@ all:
                   junction_path: "/apps01"
                   export_policy: "nfs_clients_rw"
                   snapshot_policy: "none"
+
+            # SMB: a CIFS server in the lab's domain, an NTFS volume and a share on it.
+            # The domain controller has to be up, and the cluster's clock within five minutes of it.
+            - name: "svm_smb01"
+              allowed_protocols: ["cifs"]
+              lifs:
+                - name: "lif_smb01"
+                  address: "192.168.0.118"
+              cifs:
+                name: "SMB01"                      # defaults to the SVM's name (SVM-SMB01) if omitted
+                # domain: "{{ lab_domain_name }}"  # the default
+                # username: "Administrator"        # the default, with lab_password as its password
+                # ou: "CN=Computers"               # ONTAP's default
+              volumes:
+                - name: "vm01"
+                  # security_style: "ntfs"         # the default on an SVM that allows cifs and not nfs
+              shares:
+                - name: "vm01"                     # \\smb01\vm01
+                  # path: "/vm01"                  # defaults to /<share name> if omitted
+                  continuously_available: true     # for Hyper-V over SMB; turns symlinks off on the share
