@@ -34,6 +34,8 @@ with `lab_password`, as the vCenter and ESXi builds set them.
   `lab_runner_hostname`, set up by `roles/configure_runner` just before this role. LabBuilder
   reaches it at the gateway's WAN address, port 22 (`tasks/lab_runner.yml`, which finds that
   address the same way on each platform with `tasks/{{host_type}}/gateway_wan.yml`).
+  A vCenter that was just built can take a long time to answer, so the runner waits for it,
+  up to `configure_vsphere_wait` seconds (default 5400).
 - If neither works, the host is skipped with a message.
 
 Works the same when the lab is built on vCenter, a standalone ESXi host or Proxmox.
