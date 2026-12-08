@@ -19,8 +19,8 @@
     - vm_info.vmid is defined
     - state|default('present') != 'force'
 
-- name: end play if vm is present and not forced
-  meta: end_play
+- name: end play for this host if vm is present and not forced
+  meta: end_host
   when: 
     - vm_info is succeeded
     - vm_info.vmid is defined
