@@ -92,6 +92,9 @@ lists. For Hyper-V over SMB:
   where the computer account goes (ONTAP's default is `CN=Computers`).
 - The domain controller has to be up: ONTAP finds it through the SVM's DNS servers, which default
   to the lab's. The cluster's clock has to be within five minutes of the domain controller's.
+- A Windows Server 2025 domain controller needs Windows updates first. On the release build
+  (26100.1742, the eval ISO) ONTAP cannot join the domain: the CIFS server task stops with
+  `Kerberos Error: Message stream modified` (NetApp CONTAP-347583).
 - ONTAP does not register the server's name in DNS. `extra_dns_records` on the cluster gives it to
   `roles/configure_dns`, as above.
 - A share with `continuously_available: true` is for Hyper-V or SQL Server over SMB. ONTAP does not
