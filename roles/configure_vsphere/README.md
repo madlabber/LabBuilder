@@ -1,7 +1,7 @@
 # configure_vsphere
 
-Sets up a lab's vCenter once everything is built: datacenters, clusters (with HA and DRS) and their
-ESXi hosts. main.yml runs it at the end, for each host in the `vcenter` group that has a
+Sets up a lab's vCenter once everything is built: datacenters, clusters (with HA and DRS), their
+ESXi hosts and NFS datastores. main.yml runs it at the end, for each host in the `vcenter` group that has a
 `datacenters` list. Reruns leave what's already there alone.
 
 ## Inventory
@@ -21,6 +21,11 @@ vcenter:
           drs_mode: "fullyAutomated"   # fullyAutomated, partiallyAutomated or manual
           hosts:
             - esx01                    # inventory name or FQDN; added by FQDN (name.lab_domain_name)
+          nfs_datastores:              # optional: mounted on every host listed above
+            - name: "ds01"
+              server: 192.168.0.115    # the NFS LIF
+              path: "/ds01"            # default: /<name>
+              # type: nfs41            # default: nfs (NFS v3)
 ```
 
 HA and DRS are only set on clusters that list `ha_enabled` / `drs_enabled`. vCenter's login is
@@ -34,6 +39,8 @@ with `lab_password`, as the vCenter and ESXi builds set them.
   `lab_runner_hostname`, set up by `roles/configure_runner` just before this role. LabBuilder
   reaches it at the gateway's WAN address, port 22 (`tasks/lab_runner.yml`, which finds that
   address the same way on each platform with `tasks/{{host_type}}/gateway_wan.yml`).
+  A vCenter that was just built can take a long time to answer, so the runner waits for it,
+  up to `configure_vsphere_wait` seconds (default 5400).
 - If neither works, the host is skipped with a message.
 
 Works the same when the lab is built on vCenter, a standalone ESXi host or Proxmox.

@@ -1,0 +1,4 @@
+---
+configure_ontap_wait: 1800            # seconds to wait for a cluster that is still starting
+configure_ontap_home_port: e0d        # a LIF's home port when it names none
+configure_ontap_volume_size_gb: 100   # a volume's size when it names none

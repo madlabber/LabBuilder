@@ -7,7 +7,7 @@
     project_root: "{{ (playbook_dir + '/..') | realpath }}"
     lab_vms: >-
       {%- set vms = [] -%}
-      {%- for host in groups['all'] | difference(['localhost']) -%}
+      {%- for host in groups['all'] | difference(['localhost']) | difference(groups['ontap_clusters'] | default([])) -%}
         {%- set _ = vms.append(lab_prefix ~ host) -%}
         {%- set partner = hostvars[host].partner | default('') -%}
         {%- if partner | length > 0 -%}

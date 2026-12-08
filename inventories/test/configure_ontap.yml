@@ -1,33 +1,43 @@
-## This blueprint proposes an inventory data structure for a new role called configure_ontap
-## The goal if this role will be to configure the specified ONTAP clusters
-## using inband is cluster management is reachable, or delegate to a runner if cluster management is not reachable
-## The minimum viable configuration should be sufficient to create shared storage for either
-## VMware or Proxmox labs and lab hosting environments.
-##
-## Open questions:
-## 1. Should aggr creation be part of the configure_ontap role, or should it be handled by vsim/ontapselect?
-## 2. Should license management be part of the configure_ontap role, or should it be handled by vsim/ontapselect?
-## 3. should the role include the ability to run arbitrary ontap commands
-## 
+## This blueprint tests the configure_ontap role (roles/configure_ontap): it builds a two-node ONTAP
+## simulator in lab_test and configures the cluster as shared NFS storage.
+## The role configures each cluster in the ontap_clusters group, in-band if cluster management is
+## reachable, or through the lab runner if it is not.
+## The minimum is enough to create shared storage for VMware or Proxmox labs and lab hosting
+## environments: cluster01 below with only ip_address, aggregate_auto_provision, one SVM with one
+## LIF and one volume. Everything else shown has a default (see the role's README).
 
 all:
   hosts:
   vars:
     lab_name: lab_test
     lab_prefix: "{{ lab_name }}_"
-    lab_password: P@ssw0rd
+    lab_password: "{{ default_lab_password }}"
     lab_vm_datastore: "{{ lab_name }}"
     lab_wan_portgroup: "{{ vm_network }}"
     lab_lan1_portgroup: "{{ lab_name }}_net1"
-    lab_lan2_portgroup: "{{ lab_name }}_net2"
     lab_lan1_netmask_cidr: "24"
     lab_lan1_netmask: "255.255.255.0"
     lab_lan1_gateway: "192.168.0.1"
     lab_lan1_dns_ip: "192.168.0.11"
-    lab_domain_name: "lab.local"
-    lab_domain_controller: "dc01"
+    lab_lan2_portgroup: "{{ lab_name }}_net2"
+    lab_domain_name: "lab.test"
+    lab_runner_hostname: "ansible"   # the lab runner (roles/configure_runner); the gateway forwards SSH to it
+    lab_dc01_hostname: "dc01"
+    lab_dc01_ip: "192.168.0.11"
   children:
-   # DC and runner are built by lab_test
+    # The gateway and DC are built by test/main. The runner is too; it is listed again here so
+    # configure_ontap can go through it (an existing VM is not rebuilt).
+    centos:
+      hosts:
+        ansible:
+          ip_address: 192.168.0.14
+          distro: "alma"
+          version: "9"
+          vm_memory_mb: 4096
+          vm_num_cpus: 2
+          vm_disk_gb: 160
+          install_xrdp: true
+          install_ansible: true
 
     vsims:
       hosts:
@@ -53,47 +63,59 @@ all:
       hosts:
         cluster01:
           ip_address: "192.168.0.110"   # the cluster management IP address
-          # Either auto provision, or manually specify aggregates and SVMs, but not both
+          # username: "admin"                   # default
+          # password: "{{ lab_password }}"      # default
+
+          # More licenses than the sim was built with. Real keys and license files stay out of the
+          # repository: set these in a blueprint under inventories/priv.
+          # license_keys: ["<28-character key>", "<28-character key>"]
+          # license_files: ["NLF-cluster01.txt"]      # in the files folder, or a full path
+
+          # Creates the data aggregates ONTAP recommends when the cluster has none. Leave it out
+          # for a cluster that already has its aggregates.
+          aggregate_auto_provision: true
+
+          # Or lay the data aggregates out by hand (disk_count includes the parity disks):
+          # aggregates:
+          #   - { name: "aggr1_01", node: "cluster01-01", disk_count: 8 }
+          #   - { name: "aggr1_02", node: "cluster01-02", disk_count: 8, raid_type: "raid_dp" }
+
+          # Ports to put in a broadcast domain first. On a sim the second node's data port can
+          # start outside Default; list it here before homing a LIF on it.
+          # broadcast_domains:
+          #   - name: "Default"
+          #     ports: ["cluster01-02:e0d"]
+
+          # ONTAP command lines run last, over SSH, for anything the settings here don't cover
+          # extra_commands:
+          #   - "vserver nfs modify -vserver svm_nfs01 -showmount enabled"
+
+          # Cluster LIFs
           lifs:
             - name: cluster01_01_ic
               address: "192.168.0.113"
-              netmask: "255.255.255.0"
-              home_node: "cluster01-01"
-              home_port: "e0d"
-              role: "intercluster" 
-              
-          aggregate_auto_provision: true
-          # aggregates:
-          #   - name: "aggr1_node1"
-          #     node: "cluster01-01"
-          #     disk_count: 12
-          #     disk_size: 12288
-          #     disk_type: "SAS"
-          #     raid_type: "raid_dp"
-          #     adp_enabled: true
-
-          #   - name: "aggr2_node1"
-          #     node: "cluster01-01"
-          #     disk_count: 12
-          #     disk_size: 12288
-          #     disk_type: "SAS"
-          #     raid_type: "raid_dp"
-          #     adp_enabled: true
+              netmask: "255.255.255.0"             # defaults to lab_lan1_netmask if omitted
+              home_node: "cluster01-01"            # defaults to the first node if omitted
+              home_port: "e0d"                     # defaults to e0d if omitted
+              service_policy: "default-intercluster"   # the default for a cluster LIF
 
           svms:
             - name: "svm_nfs01"
-              allowed_protocols: ["nfs"]
-              aggr_list: ["aggr1_node1"]  # should allow all aggregates if omitted
-              dns_domains: ["lab.local"]
-              dns_servers: ["192.168.0.11"]
+              allowed_protocols: ["nfs"]           # defaults to ["nfs"] if omitted
+              # aggr_list: ["aggr1"]               # allows all data aggregates if omitted
+              dns_domains: ["{{ lab_domain_name }}"]   # the default
+              dns_servers: ["{{ lab_lan1_dns_ip }}"]   # the default
+              nfs: { v3: true, v4: true, v41: true }   # the default: NFS is started with all three
               lifs:
                 - name: "lif_nfs01"
                   address: "192.168.0.115"
                   netmask: "255.255.255.0"
                   home_node: "cluster01-01"
                   home_port: "e0d"
-                  service_policy: "default-data-files"
+                  service_policy: "default-data-files"   # the default for an SVM LIF
 
+              # If export_policies is omitted, the default policy gets one rule that lets the
+              # lab LAN read and write.
               export_policies:
                 # Allow read-only traversal on the SVM root volume (default policy)
                 - name: "default"
@@ -117,23 +139,17 @@ all:
 
               volumes:
                 - name: "vol_nfs_data01"
-                  aggregate: "aggr1_node1"         # should pick the first aggregate if omitted
-                  size: 100                        # this could also have a sane default if omitted
-                  size_unit: "gb"                  # should default to gb if omitted
-                  junction_path: "/data01"         # should default to /<volume_name> if omitted
-                  export_policy: "nfs_clients_rw"  # should default to "default" if omitted
-                  space_guarantee: "none"          # should default to "none" if omitted
-                  snapshot_policy: "default"       # should default to "default" if omitted
+                  # aggregate: "aggr1"             # picks the first data aggregate if omitted
+                  size: 100                        # defaults to 100 if omitted
+                  size_unit: "gb"                  # defaults to gb if omitted
+                  junction_path: "/data01"         # defaults to /<volume_name> if omitted
+                  export_policy: "nfs_clients_rw"  # defaults to "default" if omitted
+                  space_guarantee: "none"          # defaults to "none" if omitted
+                  snapshot_policy: "default"       # defaults to "default" if omitted
+                  # unix_permissions: "777"        # left as ONTAP sets it if omitted
 
                 - name: "vol_nfs_apps01"
-                  aggregate: "aggr1_node1"
                   size: 250
-                  size_unit: "gb"
                   junction_path: "/apps01"
                   export_policy: "nfs_clients_rw"
-                  space_guarantee: "none"
                   snapshot_policy: "none"
-
-
-
-

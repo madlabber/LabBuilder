@@ -634,6 +634,21 @@
         - state | default('present') != 'absent'
         - inventory_hostname == lab_runner_hostname | default('')
 
+# ONTAP: aggregates, SVMs, LIFs, NFS, export policies and volumes on each cluster in the ontap_clusters
+# group, from that host's settings. Reached directly, or through the lab runner (roles/configure_ontap).
+# Before Configure vSphere, so the datastores it mounts (nfs_datastores) are already exported.
+- name: Configure ONTAP
+  hosts: ontap_clusters
+  gather_facts: false
+  vars_files:
+    - defaults/main.yml
+    - "{{ lookup('ansible.builtin.first_found', [secrets, 'vars/' ~ (secrets | basename)], errors='ignore') }}"
+    - "{{ lookup('ansible.builtin.first_found', [mainvars, 'vars/' ~ (mainvars | basename)], errors='ignore') }}"
+  tasks:
+    - include_role:
+        name: configure_ontap
+      when: state | default('present') != 'absent'
+
 # StorageGRID: installs the grid (license, site, NTP/DNS, nodes, provisioning) from the primary admin
 # node's installer, directly or through the lab runner (roles/configure_storagegrid)
 - name: Configure StorageGRID

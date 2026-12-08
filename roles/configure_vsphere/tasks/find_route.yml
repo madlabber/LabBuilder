@@ -22,11 +22,13 @@
     - name: Find the lab runner
       ansible.builtin.include_tasks: "{{ playbook_dir }}/tasks/lab_runner.yml"
 
-    - name: Check whether vCenter answers from the lab runner
+    # A vCenter that was just built can take a long time to answer, so wait for it here: a short
+    # check skips a vCenter that is still starting.
+    - name: Wait for vCenter to answer from the lab runner (up to {{ configure_vsphere_wait }} seconds)
       ansible.builtin.wait_for:
         host: "{{ vsphere_address }}"
         port: 443
-        timeout: 10
+        timeout: "{{ configure_vsphere_wait }}"
       delegate_to: lab_runner
       register: vsphere_via_runner
       ignore_errors: true

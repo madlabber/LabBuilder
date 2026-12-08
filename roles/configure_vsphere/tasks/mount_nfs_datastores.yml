@@ -1,0 +1,22 @@
+---
+# Each cluster's nfs_datastores are mounted on every host the cluster lists. The export has to be
+# there already: for a lab's own ONTAP, Configure ONTAP (roles/configure_ontap) runs before this.
+- name: Mount the NFS datastores on the clusters' hosts
+  community.vmware.vmware_host_datastore:
+    hostname: "{{ vsphere_address }}"
+    username: "{{ vsphere_admin_user }}"
+    password: "{{ lab_password }}"
+    validate_certs: no
+    esxi_hostname: "{{ item.0.name }}"
+    datastore_name: "{{ item.1.name }}"
+    datastore_type: "{{ item.1.type | default('nfs') }}"
+    nfs_server: "{{ item.1.server }}"
+    nfs_path: "{{ item.1.path | default('/' ~ item.1.name) }}"
+    state: present
+  delegate_to: "{{ vsphere_runner }}"
+  loop: "{{ vsphere_hosts | product(vsphere_nfs_datastores) | list }}"
+  loop_control:
+    label: "{{ item.0.name }}: {{ item.1.name }} ({{ item.1.server }}:{{ item.1.path | default('/' ~ item.1.name) }})"
+  when:
+    - item.0.datacenter == item.1.datacenter
+    - item.0.cluster == item.1.cluster

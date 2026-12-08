@@ -11,6 +11,9 @@
 - name: skip vm if ip address is already in use and not forced
   include_tasks: "check_ip.yml"
 
+- name: stop if the installer iso is missing
+  include_tasks: check_iso.yml
+
 - name: parse networks
   include_tasks: "{{host_type}}/parse_networks.yml"
 

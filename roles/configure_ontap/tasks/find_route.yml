@@ -1,0 +1,57 @@
+---
+# The ONTAP tasks run wherever the cluster's API answers: here when the lab network is routed (or
+# the cluster is a physical one on this network), or else on the lab runner (lab_runner_hostname,
+# set up by roles/configure_runner), which LabBuilder reaches over SSH at the gateway's WAN address.
+# ontapcfg_runner is where they run.
+- name: Check whether the cluster answers from here ({{ ontapcfg_address }}:443)
+  ansible.builtin.wait_for:
+    host: "{{ ontapcfg_address }}"
+    port: 443
+    timeout: 3
+  delegate_to: localhost
+  register: ontapcfg_direct
+  ignore_errors: true
+
+- name: Run the ONTAP tasks from here
+  ansible.builtin.set_fact:
+    ontapcfg_runner: localhost
+  when: ontapcfg_direct is succeeded
+
+- name: Go through the lab runner
+  when: ontapcfg_direct is failed
+  block:
+    - name: Find the lab runner
+      ansible.builtin.include_tasks: "{{ playbook_dir }}/tasks/lab_runner.yml"
+
+    # A sim that was just built is still creating its cluster, so this waits for it
+    - name: Wait for the cluster to answer from the lab runner
+      ansible.builtin.wait_for:
+        host: "{{ ontapcfg_address }}"
+        port: 443
+        timeout: "{{ configure_ontap_wait }}"
+      delegate_to: lab_runner
+      register: ontapcfg_via_runner
+      ignore_errors: true
+      ignore_unreachable: true
+      when: lab_runner_name != ''
+
+    - name: Run the ONTAP tasks on the lab runner
+      ansible.builtin.set_fact:
+        ontapcfg_runner: lab_runner
+      when:
+        - lab_runner_name != ''
+        - ontapcfg_via_runner is succeeded
+        - ontapcfg_via_runner.unreachable is not defined
+
+- name: Say why {{ inventory_hostname }} is skipped
+  ansible.builtin.debug:
+    msg: >-
+      Can't reach the cluster {{ ontapcfg_address }}: not from here, and
+      {{ 'not through the lab runner ' ~ lab_runner_name ~ ' at ' ~ gateway_wan_ip | default('?') ~ ':' ~ lab_runner_port | default(22) ~ ' (is it set up? see roles/configure_runner)'
+         if lab_runner_name | default('') != '' else 'the lab has no runner (lab_runner_hostname)' }}.
+      Skipping the ONTAP configuration.
+  when: ontapcfg_runner is not defined
+
+- name: Stop here when the cluster can't be reached
+  ansible.builtin.meta: end_host
+  when: ontapcfg_runner is not defined
