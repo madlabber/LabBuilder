@@ -1,0 +1,16 @@
+# The installer is read from the files folder. Without this check a missing ISO only shows up
+# later, as "BOOT.CFG does not exist" when the kickstart options are added to it.
+- name: Find the installer ISO ({{ install_iso }})
+  ansible.builtin.stat:
+    path: "{{ playbook_dir }}/files/{{ install_iso }}"
+    follow: true
+    get_checksum: false
+  delegate_to: localhost
+  register: esx_install_iso
+
+- name: Stop when the installer ISO is missing
+  ansible.builtin.fail:
+    msg: >-
+      The ESXi installer {{ install_iso }} was not found in {{ playbook_dir }}/files.
+      Put the ISO there, or set install_iso on {{ inventory_hostname }} to the file that is there.
+  when: not esx_install_iso.stat.exists
