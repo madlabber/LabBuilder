@@ -55,6 +55,12 @@ cluster_network: ""
 # SYS_SERIAL_NUM must match available feature license keys
 sys_serial_number:  "4082368-50-7"
 
+# Text file of feature license keys to apply at first boot: a name in the files folder, or a full path.
+# Either an mfg_l_f file (one key per line) or the license file from the NetApp Support Site
+# (CMode_licenses_*.txt): its feature keys are used, not the cluster base license.
+# Skipped when it is left at the default and there is no files/mfg_l_f.
+license_file: "mfg_l_f"
+
 # SYSID will be auto-generated if not specified
 nvram_sysid: ''
 
