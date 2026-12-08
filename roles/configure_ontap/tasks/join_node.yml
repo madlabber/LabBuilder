@@ -1,0 +1,77 @@
+---
+# One node from the cluster's nodes list (ontapcfg_node). ONTAP reports a node that is up on the
+# cluster network but in no cluster as "available", with its cluster address, and adds it by that
+# address. Available nodes are only listed when they are asked for, so it takes two questions.
+# A node that is already in the cluster, or joining it, is left alone.
+- name: See whether {{ ontapcfg_node }} is in the cluster
+  netapp.ontap.na_ontap_restit:
+    api: cluster/nodes
+    method: GET
+    query:
+      name: "{{ ontapcfg_node }}"
+      fields: "membership"
+  delegate_to: "{{ ontapcfg_runner }}"
+  register: ontapcfg_node_member
+
+- name: Add {{ ontapcfg_node }} to the cluster
+  when: ontapcfg_node_member.response.num_records == 0
+  block:
+    - name: Wait for {{ ontapcfg_node }} to be ready to join
+      netapp.ontap.na_ontap_restit:
+        api: cluster/nodes
+        method: GET
+        query:
+          name: "{{ ontapcfg_node }}"
+          membership: "available"
+          fields: "cluster_interfaces"
+      delegate_to: "{{ ontapcfg_runner }}"
+      register: ontapcfg_node_available
+      until:
+        - ontapcfg_node_available is succeeded
+        - ontapcfg_node_available.response.num_records > 0
+      retries: "{{ (configure_ontap_wait | int / 10) | int }}"
+      delay: 10
+
+    # ONTAP can report an error for an add that still goes through. The first node of an HA pair
+    # joins with "Failed to enable storage failover service ... Partner is not a member" (failover
+    # comes on by itself when the partner joins), and the sim build can add the same node at the
+    # same moment (add_nodes_by_serial). So an error only stops the run when the node is not in
+    # the cluster afterwards.
+    - name: Add {{ ontapcfg_node }}
+      block:
+        - name: Add {{ ontapcfg_node }} by its cluster address
+          netapp.ontap.na_ontap_cluster:
+            cluster_ip_address: "{{ ontapcfg_node_available.response.records[0].cluster_interfaces[0].ip.address }}"
+          delegate_to: "{{ ontapcfg_runner }}"
+      rescue:
+        - name: See whether {{ ontapcfg_node }} is joining anyway
+          netapp.ontap.na_ontap_restit:
+            api: cluster/nodes
+            method: GET
+            query:
+              name: "{{ ontapcfg_node }}"
+              fields: "membership"
+          delegate_to: "{{ ontapcfg_runner }}"
+          register: ontapcfg_node_after
+
+        - name: Stop when {{ ontapcfg_node }} could not be added
+          ansible.builtin.fail:
+            msg: "{{ ontapcfg_node }} could not be added to the cluster: {{ ansible_failed_result.msg | default('no error text') }}"
+          when: ontapcfg_node_after.response.num_records == 0
+
+    # One node at a time: the next one is added when this one is a member.
+    - name: Wait for {{ ontapcfg_node }} to finish joining
+      netapp.ontap.na_ontap_restit:
+        api: cluster/nodes
+        method: GET
+        query:
+          name: "{{ ontapcfg_node }}"
+          fields: "membership"
+      delegate_to: "{{ ontapcfg_runner }}"
+      register: ontapcfg_node_joined
+      until:
+        - ontapcfg_node_joined is succeeded
+        - ontapcfg_node_joined.response.num_records > 0
+        - ontapcfg_node_joined.response.records[0].membership == 'member'
+      retries: "{{ (configure_ontap_wait | int / 30) | int }}"
+      delay: 30

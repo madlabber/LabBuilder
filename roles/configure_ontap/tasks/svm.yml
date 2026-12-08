@@ -1,0 +1,96 @@
+---
+# One SVM (svm) from the cluster's svms list: the SVM, its LIFs, DNS, NFS, export policies and volumes
+- name: Set the protocols and export policies of {{ svm.name }}
+  ansible.builtin.set_fact:
+    ontapcfg_protocols: "{{ svm.allowed_protocols | default(['nfs']) }}"
+    # Without export_policies, the default policy lets the lab LAN read and write
+    ontapcfg_export_policies: >-
+      {{ svm.export_policies | default([{'name': 'default', 'rules': [{
+           'rule_index': 1,
+           'client_match': (lab_lan1_gateway.split('.'))[:3] | join('.') ~ '.0/' ~ lab_lan1_netmask_cidr | default('24'),
+           'ro_rule': ['sys'], 'rw_rule': ['sys'], 'super_user_security': ['sys'], 'protocol': ['nfs']}]}]) }}
+
+- name: "SVM {{ svm.name }}"
+  netapp.ontap.na_ontap_svm:
+    name: "{{ svm.name }}"
+    aggr_list: "{{ svm.aggr_list | default(ontapcfg_aggrs) }}"
+    services: "{{ dict(ontapcfg_protocols | product([{'allowed': true}])) }}"
+  delegate_to: "{{ ontapcfg_runner }}"
+
+- name: "{{ svm.name }}: LIFs"
+  netapp.ontap.na_ontap_interface:
+    vserver: "{{ svm.name }}"
+    interface_name: "{{ item.name }}"
+    address: "{{ item.address }}"
+    netmask: "{{ item.netmask | default(lab_lan1_netmask) }}"
+    home_node: "{{ item.home_node | default(ontapcfg_nodes[0]) }}"
+    home_port: "{{ item.home_port | default(configure_ontap_home_port) }}"
+    service_policy: "{{ item.service_policy | default('default-data-files') }}"
+    interface_type: ip
+  delegate_to: "{{ ontapcfg_runner }}"
+  loop: "{{ svm.lifs | default([]) }}"
+  loop_control:
+    label: "{{ item.name }} {{ item.address }}"
+
+# After the LIFs: the SVM reaches its DNS servers through them. Not validated, so an SVM whose
+# DNS server isn't up yet still gets configured.
+- name: "{{ svm.name }}: DNS"
+  netapp.ontap.na_ontap_dns:
+    vserver: "{{ svm.name }}"
+    domains: "{{ svm.dns_domains | default([lab_domain_name]) }}"
+    nameservers: "{{ svm.dns_servers | default([lab_lan1_dns_ip]) }}"
+    skip_validation: true
+  delegate_to: "{{ ontapcfg_runner }}"
+  when: svm.dns_servers is defined or lab_lan1_dns_ip | default('') != ''
+
+- name: "{{ svm.name }}: NFS service"
+  netapp.ontap.na_ontap_nfs:
+    vserver: "{{ svm.name }}"
+    service_state: started
+    nfsv3: "{{ (svm.nfs | default({})).v3 | default(true) | bool | ternary('enabled', 'disabled') }}"
+    nfsv4: "{{ (svm.nfs | default({})).v4 | default(true) | bool | ternary('enabled', 'disabled') }}"
+    nfsv41: "{{ (svm.nfs | default({})).v41 | default(true) | bool | ternary('enabled', 'disabled') }}"
+  delegate_to: "{{ ontapcfg_runner }}"
+  when: "'nfs' in ontapcfg_protocols"
+
+- name: "{{ svm.name }}: export policies"
+  netapp.ontap.na_ontap_export_policy:
+    vserver: "{{ svm.name }}"
+    name: "{{ item.name }}"
+  delegate_to: "{{ ontapcfg_runner }}"
+  loop: "{{ ontapcfg_export_policies }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: "{{ svm.name }}: export policy rules"
+  netapp.ontap.na_ontap_export_policy_rule:
+    vserver: "{{ svm.name }}"
+    name: "{{ item.0.name }}"
+    rule_index: "{{ item.1.rule_index | default(omit) }}"
+    client_match: "{{ [item.1.client_match] | flatten }}"
+    ro_rule: "{{ item.1.ro_rule | default(['sys']) }}"
+    rw_rule: "{{ item.1.rw_rule | default(['sys']) }}"
+    super_user_security: "{{ item.1.super_user_security | default(['sys']) }}"
+    protocol: "{{ item.1.protocol | default(['nfs']) }}"
+  delegate_to: "{{ ontapcfg_runner }}"
+  loop: "{{ ontapcfg_export_policies | subelements('rules', skip_missing=True) }}"
+  loop_control:
+    label: "{{ item.0.name }} rule {{ item.1.rule_index | default('') }}: {{ item.1.client_match }}"
+
+- name: "{{ svm.name }}: volumes"
+  netapp.ontap.na_ontap_volume:
+    vserver: "{{ svm.name }}"
+    name: "{{ item.name }}"
+    aggregate_name: "{{ item.aggregate | default(ontapcfg_aggrs[0]) }}"
+    size: "{{ item.size | default(configure_ontap_volume_size_gb) }}"
+    size_unit: "{{ item.size_unit | default('gb') }}"
+    junction_path: "{{ item.junction_path | default('/' ~ item.name) }}"
+    export_policy: "{{ item.export_policy | default('default') }}"
+    space_guarantee: "{{ item.space_guarantee | default('none') }}"
+    snapshot_policy: "{{ item.snapshot_policy | default('default') }}"
+    unix_permissions: "{{ item.unix_permissions | default(omit) }}"
+    wait_for_completion: true
+  delegate_to: "{{ ontapcfg_runner }}"
+  loop: "{{ svm.volumes | default([]) }}"
+  loop_control:
+    label: "{{ item.name }} {{ item.junction_path | default('/' ~ item.name) }}"

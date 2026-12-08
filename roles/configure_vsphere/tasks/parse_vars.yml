@@ -38,6 +38,7 @@
     vsphere_address: "{{ ip_address }}"
     vsphere_clusters: []
     vsphere_hosts: []
+    vsphere_nfs_datastores: []
 
 - name: List the clusters
   ansible.builtin.set_fact:
@@ -55,3 +56,11 @@
   loop: "{{ vsphere_clusters | subelements('hosts', skip_missing=True) }}"
   loop_control:
     label: "{{ item.0.name }}: {{ item.1 }}"
+
+- name: List the NFS datastores
+  ansible.builtin.set_fact:
+    vsphere_nfs_datastores: >-
+      {{ vsphere_nfs_datastores + [item.1 | combine({'datacenter': item.0.datacenter, 'cluster': item.0.name})] }}
+  loop: "{{ vsphere_clusters | subelements('nfs_datastores', skip_missing=True) }}"
+  loop_control:
+    label: "{{ item.0.name }}: {{ item.1.name }}"

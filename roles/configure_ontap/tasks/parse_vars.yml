@@ -1,0 +1,49 @@
+---
+# Where the lab is built (host_type): vmw for vCenter or a standalone ESXi host, pve for Proxmox.
+# tasks/lab_runner.yml needs it, and the platform's login, to find the lab gateway.
+- name: Set host_type to vmw
+  ansible.builtin.set_fact:
+    host_type: "vmw"
+  when: pve_address | default('') == ''
+
+- name: Set host_type to pve
+  ansible.builtin.set_fact:
+    host_type: "pve"
+  when: pve_address | default('') != ''
+
+# Standalone ESXi (no vCenter): find the gateway with the host's login and its built-in datacenter
+- name: Map ESXi login variables
+  ansible.builtin.set_fact:
+    vcenter_address: "{{ esxi_address }}"
+    vcenter_username: "{{ esxi_username }}"
+    vcenter_password: "{{ esxi_password }}"
+    vcenter_datacenter: "ha-datacenter"
+  when:
+    - host_type == "vmw"
+    - vcenter_address | default('') == ''
+
+- name: Add PVE Host to Dynamic Inventory
+  ansible.builtin.add_host:
+    hostname: temp_host
+    group: "temp_hosts"
+    ansible_host: '{{ pve_address }}'
+    ansible_user: '{{ pve_username }}'
+    ansible_password: '{{ pve_password | default(omit) }}'
+    ansible_ssh_common_args: '-o UserKnownHostsFile=/dev/null -o StrictHostKeyChecking=no'
+  no_log: true
+  when: host_type == "pve"
+
+- name: Check that {{ inventory_hostname }} has its cluster management address
+  ansible.builtin.assert:
+    that: ip_address | default('') != ''
+    fail_msg: "Set ip_address on {{ inventory_hostname }} to the cluster management address."
+    quiet: true
+
+# The cluster being set up is this inventory host (ontap_* in the main vars is the ONTAP system the
+# labs are hosted on). The login is the sim build's: admin with lab_password.
+- name: Set the cluster to configure ({{ inventory_hostname }})
+  ansible.builtin.set_fact:
+    ontapcfg_address: "{{ ip_address }}"
+    ontapcfg_username: "{{ username | default('admin') }}"
+    ontapcfg_password: "{{ password | default(lab_password) }}"
+  no_log: true

@@ -1,0 +1,70 @@
+---
+# aggregates: data aggregates laid out by hand. One that exists is left alone, unless its
+# disk_count is larger now, which adds disks to it.
+- name: Create the listed data aggregates
+  netapp.ontap.na_ontap_aggregate:
+    name: "{{ item.name }}"
+    nodes: ["{{ item.node }}"]
+    disk_count: "{{ item.disk_count }}"
+    raid_type: "{{ item.raid_type | default(omit) }}"
+    raid_size: "{{ item.raid_size | default(omit) }}"
+    disk_class: "{{ item.disk_class | default(omit) }}"
+    time_out: 300
+  delegate_to: "{{ ontapcfg_runner }}"
+  loop: "{{ aggregates | default([]) }}"
+  loop_control:
+    label: "{{ item.name }} on {{ item.node }}, {{ item.disk_count }} disks"
+
+# ONTAP's REST API lists data aggregates only, so a new sim (root aggregates only) has none
+- name: Find the data aggregates
+  netapp.ontap.na_ontap_rest_info:
+    gather_subset: [storage/aggregates]
+    fields: [name, state]
+  delegate_to: "{{ ontapcfg_runner }}"
+  register: ontapcfg_aggr_info
+
+# Only when the blueprint asks (aggregate_auto_provision) and the cluster has none, so a cluster's
+# spare disks are never taken by default. POST with an empty body creates the aggregates ONTAP
+# recommends (one per node), as System Manager does.
+- name: Create the recommended data aggregates
+  ansible.builtin.uri:
+    url: "https://{{ ontapcfg_address }}/api/storage/aggregates?return_timeout=120"
+    method: POST
+    body_format: json
+    body: {}
+    user: "{{ ontapcfg_username }}"
+    password: "{{ ontapcfg_password }}"
+    force_basic_auth: true
+    validate_certs: false
+    status_code: [200, 201, 202]
+    timeout: 180
+  delegate_to: "{{ ontapcfg_runner }}"
+  when:
+    - aggregate_auto_provision | default(false) | bool
+    - ontapcfg_aggr_info.ontap_info['storage/aggregates'].records | default([]) | length == 0
+
+# Read again; with aggregate_auto_provision, until one is online
+- name: Wait for the data aggregates
+  netapp.ontap.na_ontap_rest_info:
+    gather_subset: [storage/aggregates]
+    fields: [name, state]
+  delegate_to: "{{ ontapcfg_runner }}"
+  register: ontapcfg_aggr_info
+  until: >-
+    not (aggregate_auto_provision | default(false) | bool) or
+    ontapcfg_aggr_info.ontap_info['storage/aggregates'].records | default([]) | selectattr('state', 'eq', 'online') | list | length > 0
+  retries: 20
+  delay: 15
+
+- name: List the data aggregates
+  ansible.builtin.set_fact:
+    ontapcfg_aggrs: "{{ ontapcfg_aggr_info.ontap_info['storage/aggregates'].records | default([]) | selectattr('state', 'eq', 'online') | map(attribute='name') | sort | list }}"
+
+- name: Check that there is an aggregate for the SVMs
+  ansible.builtin.assert:
+    that: ontapcfg_aggrs | length > 0
+    fail_msg: >-
+      {{ inventory_hostname }} has no data aggregate. Create one, or set aggregate_auto_provision: true
+      to have ONTAP create the ones it recommends from the spare disks.
+    quiet: true
+  when: svms | default([]) | length > 0

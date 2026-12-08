@@ -1,0 +1,11 @@
+---
+# The module reports success whatever ONTAP answers, so a line starting with "Error:" fails the task
+- name: "Run: {{ ontapcfg_extra_command }}"
+  netapp.ontap.na_ontap_ssh_command:
+    command: "{{ ontapcfg_extra_command }}"
+    accept_unknown_host_keys: true
+  delegate_to: "{{ ontapcfg_runner }}"
+  register: ontapcfg_command
+  failed_when: >-
+    ontapcfg_command is failed
+    or (ontapcfg_command.stdout_lines_filtered | default([]) | select('match', '\\s*Error:') | list | length > 0)
