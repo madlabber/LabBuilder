@@ -13,8 +13,8 @@
     - ping_result.rc == 0
     - state|default('present') != 'force'
 
-- name: end play if ip address is in use and not forced
-  meta: end_play
+- name: end play for this host if ip address is in use and not forced
+  meta: end_host
   when: 
     - ping_result.rc == 0
     - state|default('present') != 'force'

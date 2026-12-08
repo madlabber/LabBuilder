@@ -16,7 +16,7 @@
   set_fact:
     vm_address: "{{ lan.address }}"
   when: 
-    - lan.address|default('') == ''
+    - lan.address|default('') != ''
 
 - name: map esxi login variables
   set_fact:

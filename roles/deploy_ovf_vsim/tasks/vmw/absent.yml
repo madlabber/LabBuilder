@@ -78,3 +78,7 @@
   changed_when: true
   ignore_errors: true
   when: node2_name|default('') != ''
+
+- name: end play for this host if state is absent
+  ansible.builtin.meta: end_host
+  when: state == "absent"
