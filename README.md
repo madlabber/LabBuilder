@@ -41,6 +41,10 @@ Supported Hypervisors:
     ```
     The sudo or "BECOME Password" prompt will prompt for the sudo password if required.
 
+    On macOS, install [Homebrew](https://brew.sh) first. `make install` uses it in place of dnf or apt, and does not ask for sudo.
+    - Without ansible, `make install` installs it with pip, and Homebrew's Python first when `python3` is older than 3.11.
+    - With Homebrew's ansible (`brew install ansible`), run `make install` again after every `brew upgrade ansible`. Each version has its own folder, and the Python libraries from `make install` stay behind in the old one.
+
 2. Configure your virtualization hosting environment variables in the main vars file:
     ```
     make configure

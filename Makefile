@@ -18,6 +18,8 @@ configure:
 # Never on macOS: Homebrew does not run under sudo
 BECOME_FLAG := $(shell [ "$$(uname -s)" = Darwin ] || [ "$$(id -u)" -eq 0 ] || sudo -n true 2>/dev/null || echo "-K")
 
+# On macOS the bootstrap installs Homebrew's Python when python3 is older than pyproject.toml asks for
+# (the Xcode tools bring 3.9)
 install:
 	@if [ "$$(uname -s)" = Darwin ] && ! command -v brew >/dev/null 2>&1; then \
 		echo "Homebrew not found; install it from https://brew.sh, then run make install again" >&2; \
@@ -25,6 +27,10 @@ install:
 	fi; \
 	if ! command -v ansible-playbook >/dev/null 2>&1; then \
 		echo "ansible-playbook not found; bootstrapping Python dependencies..."; \
+		if [ "$$(uname -s)" = Darwin ] && ! python3 -c 'import sys; sys.exit(sys.version_info < (3, 11))' 2>/dev/null; then \
+			brew install python; \
+			PATH="$$(brew --prefix)/bin:$$PATH"; \
+		fi; \
 		if ! python3 -m pip --version >/dev/null 2>&1; then \
 			if command -v dnf >/dev/null 2>&1; then \
 				$(SUDO) dnf install -y python3-pip; \
