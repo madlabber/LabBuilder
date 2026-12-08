@@ -1,0 +1,35 @@
+---
+- name: Parse vars
+  ansible.builtin.include_tasks: parse_vars.yml
+
+- name: Find a way to reach the host
+  ansible.builtin.include_tasks: find_route.yml
+
+# Proxmox tries the mount before it saves the storage, so an export that is not there fails here.
+# type is ESXi's word for the NFS version (nfs is v3, nfs41 is v4.1), so one list reads the same on
+# both; with neither type nor options, Proxmox picks the version itself.
+# Retried while a new host's API is still starting, but not when Proxmox itself refuses the storage.
+- name: Add the NFS datastores as storage ({{ pvecfg_address }})
+  community.proxmox.proxmox_storage:
+    api_host: "{{ pvecfg_address }}"
+    api_user: root@pam
+    api_password: "{{ lab_password }}"
+    validate_certs: false
+    api_timeout: 60   # Proxmox tries the mount before it answers; the module's 5 seconds gives up first
+    nodes: "{{ item.nodes | default([inventory_hostname]) }}"
+    name: "{{ item.name }}"
+    type: nfs
+    content: "{{ item.content | default(configure_proxmox_content) }}"
+    nfs_options:
+      server: "{{ item.server }}"
+      export: "{{ item.path | default('/' ~ item.name) }}"
+      options: "{{ item.options | default({'nfs': 'vers=3', 'nfs41': 'vers=4.1'}[item.type] if item.type is defined else omit) }}"
+    state: present
+  delegate_to: "{{ pvecfg_runner }}"
+  loop: "{{ nfs_datastores }}"
+  loop_control:
+    label: "{{ item.name }} ({{ item.server }}:{{ item.path | default('/' ~ item.name) }})"
+  register: pvecfg_storage
+  until: pvecfg_storage is succeeded or 'create storage failed' in pvecfg_storage.msg | default('')
+  retries: 5
+  delay: 20
