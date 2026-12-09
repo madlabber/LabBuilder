@@ -21,5 +21,10 @@ mkdir -p "$OUT_DIR"
 BASENAME="$(basename "${INPUT_FILE%.drawio}")"
 OUTPUT_FILE="${OUT_DIR%/}/${BASENAME}.png"
 
-xvfb-run -a drawio -x -f png -o "$OUTPUT_FILE" "$INPUT_FILE" --no-sandbox
+# macOS has a display, so no xvfb-run there
+if [[ "$(uname -s)" == "Darwin" ]]; then
+  drawio -x -f png -o "$OUTPUT_FILE" "$INPUT_FILE"
+else
+  xvfb-run -a drawio -x -f png -o "$OUTPUT_FILE" "$INPUT_FILE" --no-sandbox
+fi
 echo "Exported: $OUTPUT_FILE"
