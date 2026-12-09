@@ -116,6 +116,8 @@ vm_password_new: "P@ssw0rd"
 nested_virtualization: false
 serial_ports: false
 join_domain: false
+install_updates: false       # true: install Windows updates while the VM is built, with the restarts they need
+install_updates_wait: 14400  # seconds to wait for them
 domain:
 # Serial port definition
 # Valid values are false (no serial ports) 

@@ -43,6 +43,11 @@
   include_tasks: "{{host_type}}/dcpromo.yml"
   when: dcpromo|default(false)
 
+# After dcpromo: until then a DC's DNS server is itself, so it can't find Windows Update
+- name: install updates
+  include_tasks: install_updates.yml
+  when: install_updates | bool
+
 - name: Run extra commands
   include_tasks: "{{host_type}}/run_extra_commands.yml"
 
