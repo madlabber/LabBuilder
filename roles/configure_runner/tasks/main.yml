@@ -43,17 +43,54 @@
       delay: 20
       changed_when: false
 
-    # Retried: the runner resolves names through the lab's DC, which now and then fails an outside
-    # lookup (PyPI, Galaxy) soon after it's built
-    - name: Install the packages and set up the venv ({{ runner_venv }})
+    # Retried, here and below: the runner resolves names through the lab's DC, which now and then
+    # fails an outside lookup (PyPI, Galaxy) soon after it's built
+    - name: Make the venv ({{ runner_venv }})
       ansible.builtin.raw: >-
         dnf -y -q install {{ runner_dnf_packages | map('quote') | join(' ') }} &&
         ([ -x {{ runner_venv }}/bin/python ] || {{ runner_python }} -m venv {{ runner_venv }}) &&
-        {{ runner_venv }}/bin/pip -q install --upgrade pip &&
-        {{ runner_venv }}/bin/pip -q install {{ runner_pip_packages | map('quote') | join(' ') }} &&
-        {{ runner_venv }}/bin/ansible-galaxy collection install --upgrade {{ runner_collections | map('quote') | join(' ') }}
+        {{ runner_venv }}/bin/pip -q install --upgrade pip
       register: runner_setup
       until: runner_setup is succeeded
+      retries: 5
+      delay: 30
+      changed_when: false
+
+    # The same files make install uses, so the runner has what LabBuilder has
+    - name: Copy LabBuilder's dependency files
+      ansible.builtin.copy:
+        src: "{{ playbook_dir }}/{{ item }}"
+        dest: "{{ runner_core_dir }}/"
+        mode: "0644"
+      loop: [pyproject.toml, README.md, bindep.txt, requirements.yml]   # pyproject.toml names the README
+
+    - name: Install the Python packages (pyproject.toml)
+      ansible.builtin.command: "{{ runner_venv }}/bin/pip -q install {{ runner_core_dir }}"
+      register: runner_pip
+      until: runner_pip is succeeded
+      retries: 5
+      delay: 30
+      changed_when: false
+
+    - name: Check for missing system packages (bindep.txt)
+      ansible.builtin.command: "{{ runner_venv }}/bin/bindep -b -f {{ runner_core_dir }}/bindep.txt"
+      register: runner_bindep
+      changed_when: false
+      failed_when: runner_bindep.rc not in [0, 1]
+
+    - name: Install the missing system packages
+      ansible.builtin.command:
+        argv: "{{ ['dnf', '-y', '-q', 'install'] + runner_bindep.stdout_lines }}"
+      register: runner_dnf
+      until: runner_dnf is succeeded
+      retries: 5
+      delay: 30
+      when: runner_bindep.stdout_lines | length > 0
+
+    - name: Install the collections (requirements.yml)
+      ansible.builtin.command: "{{ runner_venv }}/bin/ansible-galaxy collection install --upgrade -r {{ runner_core_dir }}/requirements.yml"
+      register: runner_galaxy
+      until: runner_galaxy is succeeded
       retries: 5
       delay: 30
       changed_when: false

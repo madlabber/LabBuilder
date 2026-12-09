@@ -3,6 +3,8 @@
 collections:
 - netapp.ontap
 - community.general
-- community.vmware
+- name: community.vmware
+  version: ">=6.4.0,<7.0.0"   # 7.0.0 needs ansible-core 2.21, and removed a module build_from_iso_hvm uses
 - vmware.vmware
 - community.proxmox
+- ansible.utils

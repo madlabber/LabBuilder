@@ -224,8 +224,6 @@ all:
           vm_network: "VM Network"
         stage2_files:
           - "{{ playbook_dir }}/files/ubuntu-24.04.3-live-server-amd64.iso"   # for lnx01
-        stage2_pip_extra: [paramiko, pycdlib, netaddr, passlib]   # passlib: the Ubuntu role's password_hash
-        stage2_collections_extra: [community.general, ansible.utils, netapp.ontap]
 
     winservers:
       hosts:
