@@ -75,6 +75,14 @@
       ansible.builtin.include_tasks: licenses.yml
       when: (license_keys | default([]) + license_files | default([])) | length > 0
 
+    # The cluster takes its time from the domain controller unless ntp_servers names other servers.
+    # A CIFS server can't join the domain when the two clocks are more than five minutes apart.
+    - name: NTP servers
+      netapp.ontap.na_ontap_ntp:
+        server_name: "{{ item }}"
+      delegate_to: "{{ ontapcfg_runner }}"
+      loop: "{{ ntp_servers | default([lab_lan1_dns_ip] if lab_lan1_dns_ip | default('') != '' else []) }}"
+
     # Only the ports the blueprint lists are moved. On a sim the second node's data port can start
     # outside the Default broadcast domain, and a LIF can't be homed on it until it is in one.
     - name: Put the listed ports in their broadcast domains

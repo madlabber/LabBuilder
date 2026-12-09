@@ -1,5 +1,6 @@
 ---
-# One SVM (svm) from the cluster's svms list: the SVM, its LIFs, DNS, NFS, export policies and volumes
+# One SVM (svm) from the cluster's svms list: the SVM, its LIFs, DNS, NFS, CIFS server, export
+# policies, volumes and CIFS shares
 - name: Set the protocols and export policies of {{ svm.name }}
   ansible.builtin.set_fact:
     ontapcfg_protocols: "{{ svm.allowed_protocols | default(['nfs']) }}"
@@ -53,6 +54,26 @@
   delegate_to: "{{ ontapcfg_runner }}"
   when: "'nfs' in ontapcfg_protocols"
 
+# The CIFS server joins the Active Directory domain, which ONTAP finds through the SVM's DNS
+# servers (set above). The cluster's clock has to be within five minutes of the domain controller's:
+# one that was wrong takes a few minutes to come right once the cluster has its NTP servers, so a
+# join that fails on the clock, and only that, is tried again for up to ten minutes.
+- name: "{{ svm.name }}: CIFS server"
+  netapp.ontap.na_ontap_cifs_server:
+    vserver: "{{ svm.name }}"
+    name: "{{ (svm.cifs | default({})).name | default(svm.name | replace('_', '-')) }}"
+    domain: "{{ (svm.cifs | default({})).domain | default(lab_domain_name) }}"
+    ou: "{{ (svm.cifs | default({})).ou | default(omit) }}"
+    admin_user_name: "{{ (svm.cifs | default({})).username | default('Administrator') }}"
+    admin_password: "{{ (svm.cifs | default({})).password | default(lab_password) }}"
+    service_state: started
+  delegate_to: "{{ ontapcfg_runner }}"
+  register: ontapcfg_cifs
+  until: ontapcfg_cifs is not failed or 'ERR_SKEW' not in ontapcfg_cifs.msg | default('')
+  retries: 20
+  delay: 30
+  when: "'cifs' in ontapcfg_protocols"
+
 - name: "{{ svm.name }}: export policies"
   netapp.ontap.na_ontap_export_policy:
     vserver: "{{ svm.name }}"
@@ -89,8 +110,24 @@
     space_guarantee: "{{ item.space_guarantee | default('none') }}"
     snapshot_policy: "{{ item.snapshot_policy | default('default') }}"
     unix_permissions: "{{ item.unix_permissions | default(omit) }}"
+    # NTFS on an SVM that serves SMB only; with NFS allowed, ONTAP's own choice unless the volume names one
+    volume_security_style: "{{ item.security_style | default('ntfs' if 'cifs' in ontapcfg_protocols and 'nfs' not in ontapcfg_protocols else omit) }}"
     wait_for_completion: true
   delegate_to: "{{ ontapcfg_runner }}"
   loop: "{{ svm.volumes | default([]) }}"
   loop_control:
     label: "{{ item.name }} {{ item.junction_path | default('/' ~ item.name) }}"
+
+# A continuously available share (for Hyper-V or SQL Server over SMB) can't have symlinks enabled
+- name: "{{ svm.name }}: CIFS shares"
+  netapp.ontap.na_ontap_cifs:
+    vserver: "{{ svm.name }}"
+    name: "{{ item.name }}"
+    path: "{{ item.path | default('/' ~ item.name) }}"
+    comment: "{{ item.comment | default(omit) }}"
+    continuously_available: "{{ item.continuously_available | default(omit) }}"
+    unix_symlink: "{{ item.unix_symlink | default('disable' if item.continuously_available | default(false) | bool else omit) }}"
+  delegate_to: "{{ ontapcfg_runner }}"
+  loop: "{{ svm.shares | default([]) }}"
+  loop_control:
+    label: "{{ item.name }} {{ item.path | default('/' ~ item.name) }}"
