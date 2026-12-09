@@ -1,0 +1,9 @@
+---
+# SSH to the host for the two things the API has no module for (esxcli software vib, partedUtil).
+# In an isolated lab the connection goes through the lab runner, as the API calls do.
+esxcfg_ssh_args: >-
+  -o UserKnownHostsFile=/dev/null -o StrictHostKeyChecking=no -o ControlMaster=no -o ControlPath=none
+  {{ '-o ProxyCommand="ssh -W %h:%p -p ' ~ lab_runner_port | default(22)
+     ~ ' -i ' ~ (runner_ssh_key | default('~/.ssh/labbuilder_stage2') | expanduser)
+     ~ ' -o BatchMode=yes -o UserKnownHostsFile=/dev/null -o StrictHostKeyChecking=no root@' ~ gateway_wan_ip ~ '"'
+     if esxcfg_runner == 'lab_runner' else '' }}

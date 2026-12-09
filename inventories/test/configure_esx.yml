@@ -1,0 +1,56 @@
+## This blueprint tests the configure_esx role (roles/configure_esx): it builds one ESXi host in
+## lab_test with no vCenter, then sets it up over the network: a VIB, advanced settings, a local
+## datastore on the host's second disk and an NFS datastore.
+## The role configures each host in the esx and nestedesx groups that lists extra_vibs,
+## advanced_settings, local_datastores or nfs_datastores, in-band if the host is reachable, or
+## through the lab runner if it is not.
+
+all:
+  hosts:
+  vars:
+    lab_name: lab_test
+    lab_prefix: "{{ lab_name }}_"
+    lab_password: "{{ default_lab_password }}"
+    lab_vm_datastore: "{{ lab_name }}"
+    lab_wan_portgroup: "{{ vm_network }}"
+    lab_lan1_portgroup: "{{ lab_name }}_net1"
+    lab_lan1_netmask_cidr: "24"
+    lab_lan1_netmask: "255.255.255.0"
+    lab_lan1_gateway: "192.168.0.1"
+    lab_lan1_dns_ip: "192.168.0.11"
+    lab_domain_name: "lab.test"
+    lab_runner_hostname: "ansible"   # the lab runner (roles/configure_runner); the gateway forwards SSH to it
+  children:
+    # The gateway and DC are built by test/main. The runner is too; it is listed again here so
+    # configure_esx can go through it (an existing VM is not rebuilt).
+    centos:
+      hosts:
+        ansible:
+          ip_address: 192.168.0.14
+          distro: "alma"
+          version: "9"
+          install_ansible: true
+    esx:
+      hosts:
+        esx01:
+          ip_address: 192.168.0.51
+          install_iso: "VMware-VMvisor-Installer-8.0U3-24022510.x86_64.iso"
+          vm_memory_mb: 16384
+          vm_num_cpus: 2
+          vm_disk_gb: 32
+          create_local_vmfs: 'False'
+          enable_ssh: 'True'
+          # --- configure_esx ---
+          # extra_vibs:
+          #   - "NetAppNasPlugin.vib"          # a name in the files folder, or a full path
+          # reboot_esxi_host: false            # never reboot for a VIB; not set, the host reboots when one requires it
+          advanced_settings:
+            /NFS/MaxVolumes: 256
+            /Net/TcpipHeapMax: 1536
+          # On a host LabBuilder builds, give disk.size_gb: build_from_iso_esx adds the disk and makes the
+          # datastore at first boot, and this role then finds it there. device: is for a host it did not build.
+          local_datastores:
+            - name: datastore1
+              disk: { size_gb: 40 }
+          # nfs_datastores:                    # the export has to exist
+          #   - { name: "ds01", server: "192.168.0.14", path: "/export/ds01" }

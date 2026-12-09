@@ -1,0 +1,40 @@
+---
+# The API modules list a host's disks but not what is on them, so the host itself is asked, over
+# SSH: esxcli for the disks and partedUtil for each disk's partition table. A blank disk is one
+# whose table has no partition in it (partedUtil then prints two lines: the label and the size).
+# "|| exit 1": ssh's own failures exit 255.
+#   out: esxcfg_blank_disks, a list of {Device, Size (MB)}
+- name: Read the host's disks, with SSH on for it
+  block:
+    - name: Turn on SSH
+      ansible.builtin.include_tasks: ssh_on.yml
+
+    - name: On the host, over SSH
+      vars:
+        ansible_connection: ssh
+        ansible_host: "{{ esxcfg_address }}"
+        ansible_user: "{{ esx_username }}"
+        ansible_password: "{{ esx_password }}"
+        ansible_ssh_common_args: "{{ esxcfg_ssh_args }}"
+      block:
+        - name: List the host's disks
+          ansible.builtin.raw: 'esxcli --formatter=csv --format-param=fields="Device,Size,DeviceType" storage core device list || exit 1'
+          register: esxcfg_devices
+          changed_when: false
+
+        - name: Read each disk's partition table
+          ansible.builtin.raw: "partedUtil getptbl '/vmfs/devices/disks/{{ item.Device }}' || exit 1"
+          loop: "{{ esxcfg_devices.stdout | community.general.from_csv | selectattr('DeviceType', 'match', 'Direct-Access') | list }}"
+          loop_control:
+            label: "{{ item.Device }} ({{ item.Size }} MB)"
+          register: esxcfg_partitions
+          changed_when: false
+  always:
+    - name: Put SSH back
+      ansible.builtin.include_tasks: ssh_off.yml
+
+- name: Keep the blank disks
+  ansible.builtin.set_fact:
+    esxcfg_blank_disks: >-
+      {{ esxcfg_partitions.results | selectattr('stdout', 'match', '^\s*\S+\s+\d+ \d+ \d+ \d+\s*$')
+         | map(attribute='item') | list }}

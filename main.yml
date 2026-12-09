@@ -682,6 +682,23 @@
         - node_type | default('') == 'VM_Admin_Node'
         - admin_role | default('Primary') == 'Primary'
 
+# ESXi hosts that are already running: VIBs, advanced settings, local and NFS datastores, set on the
+# host itself with no vCenter. Reached directly, or through the lab runner (roles/configure_esx).
+- name: Configure ESX
+  hosts: esx:nestedesx
+  gather_facts: false
+  vars_files:
+    - defaults/main.yml
+    - "{{ lookup('ansible.builtin.first_found', [secrets, 'vars/' ~ (secrets | basename)], errors='ignore') }}"
+    - "{{ lookup('ansible.builtin.first_found', [mainvars, 'vars/' ~ (mainvars | basename)], errors='ignore') }}"
+  tasks:
+    - include_role:
+        name: configure_esx
+      when:
+        - state | default('present') != 'absent'
+        - (extra_vibs | default([]) | length > 0) or (advanced_settings | default({}) | length > 0)
+          or (local_datastores | default([]) | length > 0) or (nfs_datastores | default([]) | length > 0)
+
 # vCenter: datacenters, clusters (HA and DRS) and hosts, from the datacenters list on the vcenter
 # host. Reached directly, or through the lab runner (roles/configure_vsphere).
 - name: Configure vSphere

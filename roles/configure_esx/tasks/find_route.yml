@@ -1,0 +1,56 @@
+---
+# The tasks run wherever the host's API answers: here when the lab network is routed, or else on the
+# lab runner (lab_runner_hostname, set up by roles/configure_runner), which LabBuilder reaches over
+# SSH at the gateway's WAN address. esxcfg_runner is where they run. A host that was just built is
+# waited for (configure_esx_wait).
+- name: Check whether the host answers from here ({{ esxcfg_address }}:443)
+  ansible.builtin.wait_for:
+    host: "{{ esxcfg_address }}"
+    port: 443
+    timeout: 3
+  delegate_to: localhost
+  register: esxcfg_direct
+  ignore_errors: true
+
+- name: Run the tasks from here
+  ansible.builtin.set_fact:
+    esxcfg_runner: localhost
+  when: esxcfg_direct is succeeded
+
+- name: Go through the lab runner
+  when: esxcfg_direct is failed
+  block:
+    - name: Find the lab runner
+      ansible.builtin.include_tasks: "{{ playbook_dir }}/tasks/lab_runner.yml"
+
+    - name: Wait for the host to answer from the lab runner
+      ansible.builtin.wait_for:
+        host: "{{ esxcfg_address }}"
+        port: 443
+        timeout: "{{ configure_esx_wait }}"
+      delegate_to: lab_runner
+      register: esxcfg_via_runner
+      ignore_errors: true
+      ignore_unreachable: true
+      when: lab_runner_name != ''
+
+    - name: Run the tasks on the lab runner
+      ansible.builtin.set_fact:
+        esxcfg_runner: lab_runner
+      when:
+        - lab_runner_name != ''
+        - esxcfg_via_runner is succeeded
+        - esxcfg_via_runner.unreachable is not defined
+
+- name: Say why {{ inventory_hostname }} is skipped
+  ansible.builtin.debug:
+    msg: >-
+      Can't reach the ESXi host {{ esxcfg_address }}: not from here, and
+      {{ 'not through the lab runner ' ~ lab_runner_name ~ ' at ' ~ gateway_wan_ip | default('?') ~ ':' ~ lab_runner_port | default(22) ~ ' (is it set up? see roles/configure_runner)'
+         if lab_runner_name | default('') != '' else 'the lab has no runner (lab_runner_hostname)' }}.
+      Skipping the ESXi configuration.
+  when: esxcfg_runner is not defined
+
+- name: Stop here when the host can't be reached
+  ansible.builtin.meta: end_host
+  when: esxcfg_runner is not defined

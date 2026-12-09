@@ -1,0 +1,58 @@
+---
+- name: Parse vars
+  ansible.builtin.include_tasks: parse_vars.yml
+
+- name: Find a way to reach the host
+  ansible.builtin.include_tasks: find_route.yml
+
+- name: Wait for the host's API ({{ esxcfg_address }})
+  community.vmware.vmware_about_info:
+    hostname: "{{ esxcfg_address }}"
+    username: "{{ esx_username }}"
+    password: "{{ esx_password }}"
+    validate_certs: no
+  delegate_to: "{{ esxcfg_runner }}"
+  register: esxcfg_about
+  until: esxcfg_about is succeeded
+  retries: "{{ (configure_esx_wait | int / 30) | int }}"
+  delay: 30
+
+- name: Install the VIBs
+  ansible.builtin.include_tasks: install_vibs.yml
+  when: extra_vibs | length > 0
+
+- name: Set the advanced settings
+  community.vmware.vmware_host_config_manager:
+    hostname: "{{ esxcfg_address }}"
+    username: "{{ esx_username }}"
+    password: "{{ esx_password }}"
+    validate_certs: no
+    esxi_hostname: "{{ esxcfg_address }}"
+    options: "{{ esxcfg_options }}"
+  delegate_to: "{{ esxcfg_runner }}"
+  when: esxcfg_options | length > 0
+
+# One include per datastore: each one sees the disks the one before it left blank
+- name: Create the local datastores
+  ansible.builtin.include_tasks: local_datastore.yml
+  loop: "{{ local_datastores }}"
+  loop_control:
+    loop_var: esxcfg_datastore
+    label: "{{ esxcfg_datastore.name }}"
+
+# The export has to be there already: for a lab's own ONTAP, Configure ONTAP runs before this
+- name: Mount the NFS datastores
+  community.vmware.vmware_host_datastore:
+    hostname: "{{ esxcfg_address }}"
+    username: "{{ esx_username }}"
+    password: "{{ esx_password }}"
+    validate_certs: no
+    datastore_name: "{{ item.name }}"
+    datastore_type: "{{ item.type | default('nfs') }}"
+    nfs_server: "{{ item.server }}"
+    nfs_path: "{{ item.path | default('/' ~ item.name) }}"
+    state: present
+  delegate_to: "{{ esxcfg_runner }}"
+  loop: "{{ nfs_datastores }}"
+  loop_control:
+    label: "{{ item.name }} ({{ item.server }}:{{ item.path | default('/' ~ item.name) }})"

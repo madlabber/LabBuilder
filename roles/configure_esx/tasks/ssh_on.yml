@@ -1,0 +1,19 @@
+---
+# SSH is off on a host by default. It is turned on for the tasks that need it, and ssh_off.yml turns
+# it off again if it was off.
+- name: Turn on SSH on the host
+  community.vmware.vmware_host_service_manager:
+    hostname: "{{ esxcfg_address }}"
+    username: "{{ esx_username }}"
+    password: "{{ esx_password }}"
+    validate_certs: no
+    esxi_hostname: "{{ esxcfg_address }}"
+    service_name: TSM-SSH
+    state: present
+  delegate_to: "{{ esxcfg_runner }}"
+  register: esxcfg_ssh_service
+
+- name: Remember that SSH was off
+  ansible.builtin.set_fact:
+    esxcfg_ssh_was_off: true
+  when: esxcfg_ssh_service is changed
