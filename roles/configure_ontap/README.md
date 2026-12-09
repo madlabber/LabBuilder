@@ -95,9 +95,13 @@ lists. For Hyper-V over SMB:
   to the lab's.
 - The cluster's clock has to be within five minutes of the domain controller's. The cluster takes
   its time from the domain controller for that, unless `ntp_servers` says otherwise.
-- A Windows Server 2025 domain controller needs Windows updates first. On the release build
-  (26100.1742, the eval ISO) ONTAP cannot join the domain: the CIFS server task stops with
-  `Kerberos Error: Message stream modified` (NetApp CONTAP-347583).
+- A Windows Server 2025 domain controller must not be on the release build (26100.1742, the first
+  eval ISO). ONTAP cannot join its domain: the CIFS server task stops with
+  `Kerberos Error: Message stream modified` (NetApp CONTAP-347583). Windows updates fix it, and so
+  does a domain controller built from the January 2026 eval ISO (26100.32230).
+- The domain controller has to answer a reverse lookup of its own address. `roles/configure_dns`
+  adds the reverse zone and the records; without them the task stops with
+  `Unable to connect to any domain controllers`.
 - ONTAP does not register the server's name in DNS. `extra_dns_records` on the cluster gives it to
   `roles/configure_dns`, as above.
 - A share with `continuously_available: true` is for Hyper-V or SQL Server over SMB. ONTAP does not
