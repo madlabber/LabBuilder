@@ -18,8 +18,8 @@
     - vm_info.instance|length > 0
     - state|default('present') != 'force'
 
-- name: end play if vm is present and not forced
-  meta: end_play
+- name: end play for this host if vm is present and not forced
+  meta: end_host
   when: 
     - vm_info.instance is defined
     - vm_info.instance|length > 0
