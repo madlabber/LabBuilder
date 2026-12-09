@@ -1,0 +1,56 @@
+---
+# The Proxmox tasks run wherever the host's API answers: here when the lab network is routed, or
+# else on the lab runner (lab_runner_hostname, set up by roles/configure_runner), which LabBuilder
+# reaches over SSH at the gateway's WAN address. pvecfg_runner is where they run.
+- name: Check whether the host answers from here ({{ pvecfg_address }}:8006)
+  ansible.builtin.wait_for:
+    host: "{{ pvecfg_address }}"
+    port: 8006
+    timeout: 3
+  delegate_to: localhost
+  register: pvecfg_direct
+  ignore_errors: true
+
+- name: Run the Proxmox tasks from here
+  ansible.builtin.set_fact:
+    pvecfg_runner: localhost
+  when: pvecfg_direct is succeeded
+
+- name: Go through the lab runner
+  when: pvecfg_direct is failed
+  block:
+    - name: Find the lab runner
+      ansible.builtin.include_tasks: "{{ playbook_dir }}/tasks/lab_runner.yml"
+
+    # The build doesn't wait for the installer, so a host that was just built is waited for here
+    - name: Wait for the host to answer from the lab runner
+      ansible.builtin.wait_for:
+        host: "{{ pvecfg_address }}"
+        port: 8006
+        timeout: "{{ configure_proxmox_wait }}"
+      delegate_to: lab_runner
+      register: pvecfg_via_runner
+      ignore_errors: true
+      ignore_unreachable: true
+      when: lab_runner_name != ''
+
+    - name: Run the Proxmox tasks on the lab runner
+      ansible.builtin.set_fact:
+        pvecfg_runner: lab_runner
+      when:
+        - lab_runner_name != ''
+        - pvecfg_via_runner is succeeded
+        - pvecfg_via_runner.unreachable is not defined
+
+- name: Say why {{ inventory_hostname }} is skipped
+  ansible.builtin.debug:
+    msg: >-
+      Can't reach the Proxmox host {{ pvecfg_address }}: not from here, and
+      {{ 'not through the lab runner ' ~ lab_runner_name ~ ' at ' ~ gateway_wan_ip | default('?') ~ ':' ~ lab_runner_port | default(22) ~ ' (is it set up? see roles/configure_runner)'
+         if lab_runner_name | default('') != '' else 'the lab has no runner (lab_runner_hostname)' }}.
+      Skipping the Proxmox configuration.
+  when: pvecfg_runner is not defined
+
+- name: Stop here when the host can't be reached
+  ansible.builtin.meta: end_host
+  when: pvecfg_runner is not defined

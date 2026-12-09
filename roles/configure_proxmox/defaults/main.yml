@@ -1,0 +1,4 @@
+---
+nfs_datastores: []
+configure_proxmox_wait: 1800                   # seconds to wait for a host that is still installing
+configure_proxmox_content: [images, rootdir, iso]   # what a datastore holds when it names no content

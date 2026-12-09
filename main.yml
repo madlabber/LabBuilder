@@ -649,6 +649,22 @@
         name: configure_ontap
       when: state | default('present') != 'absent'
 
+# Proxmox hosts built in the lab (the proxmox group): a host's nfs_datastores become NFS storage on it
+# (roles/configure_proxmox). After Configure ONTAP, so a lab cluster's exports are already there.
+- name: Configure Proxmox
+  hosts: proxmox
+  gather_facts: false
+  vars_files:
+    - defaults/main.yml
+    - "{{ lookup('ansible.builtin.first_found', [secrets, 'vars/' ~ (secrets | basename)], errors='ignore') }}"
+    - "{{ lookup('ansible.builtin.first_found', [mainvars, 'vars/' ~ (mainvars | basename)], errors='ignore') }}"
+  tasks:
+    - include_role:
+        name: configure_proxmox
+      when:
+        - state | default('present') != 'absent'
+        - nfs_datastores | default([]) | length > 0
+
 # StorageGRID: installs the grid (license, site, NTP/DNS, nodes, provisioning) from the primary admin
 # node's installer, directly or through the lab runner (roles/configure_storagegrid)
 - name: Configure StorageGRID
