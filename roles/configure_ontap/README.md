@@ -95,21 +95,6 @@ a cluster that needs more, or one LabBuilder did not build.
 - Keep keys and license files out of the repository: set `license_keys` in a blueprint under
   `inventories/priv`, and keep license files in the files folder, which git ignores.
 
-## Storage failover on a sim
-
-A sim cluster can come up with storage failover off on every node, and a two-node one without
-cluster HA. `extra_commands` turns them on:
-
-```yaml
-      extra_commands:
-        - "cluster ha modify -configured true"             # a two-node cluster only
-        - "storage failover modify -node * -enabled true"
-```
-
-- Both are safe to repeat.
-- Leave the first out on a cluster of four nodes or more, and both on a single node: ONTAP answers
-  with an error, which stops the run.
-
 ## Not done yet
 
 - Protocols other than NFS: an SVM can allow them, but only the NFS service is set up.

@@ -116,3 +116,25 @@
   with_items: "{{ extra_commands }}"
   when:
     - extra_commands is defined
+
+# storage_failover: the nodes added above join some minutes after this script starts, and ONTAP then
+# leaves storage failover off, and a two-node cluster without cluster HA. So wait until they are all
+# in the cluster (up to storage_failover_wait seconds), then turn both on. The node runs this script
+# by itself at first boot, so the wait does not hold the build.
+- name: Enable storage failover once the nodes have joined
+  ansible.builtin.lineinfile:
+    path: "{{ playbook_dir }}/files/{{vm_name}}/setup.ngsh"
+    line: >-
+      n=0; while [ $n -lt {{ (storage_failover_wait | int / 30) | int }} ]; do
+      if [ $(ngsh -c 'cluster show -fields eligibility' | grep -c ' true') -ge {{ vsim_nodes }} ]; then
+      {{ "ngsh -c 'cluster ha modify -configured true';" if vsim_nodes | int == 2 else "" }}
+      ngsh -c 'storage failover modify -node * -enabled true';
+      [ $(ngsh -c 'storage failover show -fields enabled' | grep -c ' true') -ge {{ vsim_nodes }} ] && break;
+      fi; sleep 30; n=$((n+1)); done
+  delegate_to: localhost
+  vars:
+    vsim_nodes: "{{ 1 + (add_nodes_by_serial.split(',') | length) }}"
+  when:
+    - storage_failover | bool
+    - add_nodes_by_serial != ""
+    - ontap_cluster_mgmt_ip|default("") != ""

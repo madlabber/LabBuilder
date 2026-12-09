@@ -56,6 +56,8 @@ Role Variables
 | ontap_dns_server        |                     | DNS Server on the data/mgmt network |
 | ontap_location          |                     | optional ONTAP SNMP location value used for cluster setup |
 | add_nodes_by_serial     | "4034389-06-2"      | serial number of a node to add into the cluster |
+| storage_failover        | **True**, False     | With a partner or `add_nodes_by_serial`: once the added nodes have joined, the first node turns on storage failover, and cluster HA on a two-node cluster. It waits for them itself, after the build has ended. |
+| storage_failover_wait   | **1800**            | Seconds the first node waits for the other nodes to join before it gives up on storage failover |
 | disk_model              | **"vha"**, "vscsi"  | vha uses simulated disk, vscsi uses virtual disks |
 | shelf0_disk_count       | "14"                | (1-14) Number of disks to create on shelf 0 |
 | shelf0_disk_size        | "4000"              | valid sizes are 500,1000,2000,4000, or 9000 |

@@ -13,6 +13,10 @@ state: "present"
 force: no
 console_muted: true
 add_nodes_by_serial: ""
+# Turn on storage failover (and cluster HA on a two-node cluster) once the nodes have joined.
+# Only applies to a cluster with a partner or add_nodes_by_serial.
+storage_failover: true
+storage_failover_wait: 1800  # seconds the node waits for the other nodes to join before giving up
 
 # default delays
 node_setup_delay: 90      # seconds to wait after vmtools responds before starting node setup
