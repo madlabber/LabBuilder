@@ -8,3 +8,13 @@ runner_dnf_packages:                          # what it takes to make the venv a
   - python3.12
   - python3.12-pip
 runner_python: python3.12                     # makes the venv
+runner_pip_packages:
+  - "ansible-core>=2.17,<2.21"                # versions the VMware collections support
+  - pyvmomi
+  - requests
+  - pywinrm                                  # configure_dns reaches the lab DC directly in stage 2
+  - paramiko                                 # configure_ontap runs a cluster's extra_commands over SSH
+  - proxmoxer                                # configure_proxmox adds storage through a lab Proxmox host's API
+runner_collections:
+  - vmware.vmware
+  - "community.vmware:>=6.4.0,<7.0.0"         # 7.0.0 removed modules LabBuilder's roles use
