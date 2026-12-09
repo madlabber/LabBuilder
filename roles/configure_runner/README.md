@@ -12,7 +12,9 @@ What it does:
   through the platform (VMware guest operations, or `qm guest exec` on Proxmox), since root only
   takes a key over SSH.
 - Over SSH through the gateway: installs `runner_dnf_packages`, makes the venv `runner_venv` with
-  `runner_python`, and installs `runner_pip_packages` and `runner_collections` into it.
+  `runner_python`, and installs what LabBuilder itself needs, from the files `make install` uses:
+  the Python packages in `pyproject.toml`, the system packages in `bindep.txt` and the collections
+  in `requirements.yml`. A dependency added to those files reaches the runners too.
 
 ## Blueprint
 
@@ -29,9 +31,6 @@ all:
           distro: "alma"
           version: "9"
           install_ansible: true
-          # optional, defaults in defaults/main.yml:
-          runner_pip_packages: ["ansible-core>=2.17,<2.21", pyvmomi, requests, netapp-lib]
-          runner_collections: [vmware.vmware, "community.vmware:>=6.4.0,<7.0.0", netapp.ontap]
 ```
 
 The gateway's `ssh_jumphost` defaults to the runner's `ip_address`; set it only to forward port 22

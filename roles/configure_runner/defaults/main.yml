@@ -2,7 +2,8 @@
 # The lab runner's setup. Set these on the runner's host in the lab blueprint to change them.
 runner_ssh_key: "~/.ssh/labbuilder_stage2"   # LabBuilder's key for the runner's root (made on first use; stage 2 uses it too)
 runner_venv: "/root/venv-labbuilder"         # the runner's Python venv (Alma 9's own Python is too old for current pyVmomi)
-runner_dnf_packages:
+runner_core_dir: "/root/labbuilder-core"      # LabBuilder's dependency files, which say what goes into the venv
+runner_dnf_packages:                          # what it takes to make the venv and copy files; bindep.txt has the rest
   - rsync
   - python3.12
   - python3.12-pip
