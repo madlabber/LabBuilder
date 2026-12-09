@@ -1,0 +1,12 @@
+# Installs Windows updates (install_updates: true). files/install_updates.ps1 does it inside the guest,
+# from a scheduled task, so it carries on through the restarts.
+- name: install Windows updates
+  include_tasks: "{{host_type}}/install_updates.yml"
+  vars:
+    install_updates_start: |
+      Set-Content C:\Windows\Temp\install_updates.ps1 @'
+      {{ lookup('ansible.builtin.file', 'install_updates.ps1') }}
+      '@
+      schtasks /create /tn install_updates /ru SYSTEM /sc onstart /tr "powershell -ExecutionPolicy Bypass -File C:\Windows\Temp\install_updates.ps1" /f
+      schtasks /run /tn install_updates
+    install_updates_check: if not exist C:\Windows\Temp\install_updates.done exit 1

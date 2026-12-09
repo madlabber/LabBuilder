@@ -1,0 +1,20 @@
+- name: Start installing Windows updates
+  ansible.builtin.command:
+    argv: ["qm", "guest", "exec", "{{ create_vm.vmid }}", "--timeout", "600", "--", "powershell.exe", "-NoProfile", "-NonInteractive",
+           "-ExecutionPolicy", "Bypass", "-EncodedCommand", "{{ install_updates_start | b64encode(encoding='utf-16-le') }}"]
+  delegate_to: temp_host
+  retries: 3
+  delay: 10
+  register: result
+  until: result is succeeded
+
+# Not zero while the updates are being installed; no answer while the guest restarts
+- name: Wait for the Windows updates (log in the guest, C:\Windows\Temp\install_updates.log)
+  ansible.builtin.command:
+    argv: ["qm", "guest", "exec", "{{ create_vm.vmid }}", "--", "cmd.exe", "/c", "{{ install_updates_check }}"]
+  delegate_to: temp_host
+  changed_when: false
+  retries: "{{ (install_updates_wait | int / 60) | int }}"
+  delay: 60
+  register: result
+  until: result is succeeded and (result.stdout | from_json).exitcode | default(1) == 0
