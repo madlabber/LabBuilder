@@ -94,7 +94,8 @@ lists. For Hyper-V over SMB:
 - The domain controller has to be up: ONTAP finds it through the SVM's DNS servers, which default
   to the lab's.
 - The cluster's clock has to be within five minutes of the domain controller's. The cluster takes
-  its time from the domain controller for that, unless `ntp_servers` says otherwise.
+  its time from the domain controller for that, unless `ntp_servers` says otherwise. The role waits
+  up to ten minutes for a clock that was wrong to come right.
 - A Windows Server 2025 domain controller must not be on the release build (26100.1742, the first
   eval ISO). ONTAP cannot join its domain: the CIFS server task stops with
   `Kerberos Error: Message stream modified` (NetApp CONTAP-347583). Windows updates fix it, and so

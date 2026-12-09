@@ -55,7 +55,9 @@
   when: "'nfs' in ontapcfg_protocols"
 
 # The CIFS server joins the Active Directory domain, which ONTAP finds through the SVM's DNS
-# servers (set above). The cluster's clock has to be within five minutes of the domain controller's.
+# servers (set above). The cluster's clock has to be within five minutes of the domain controller's:
+# one that was wrong takes a few minutes to come right once the cluster has its NTP servers, so a
+# join that fails on the clock, and only that, is tried again for up to ten minutes.
 - name: "{{ svm.name }}: CIFS server"
   netapp.ontap.na_ontap_cifs_server:
     vserver: "{{ svm.name }}"
@@ -66,6 +68,10 @@
     admin_password: "{{ (svm.cifs | default({})).password | default(lab_password) }}"
     service_state: started
   delegate_to: "{{ ontapcfg_runner }}"
+  register: ontapcfg_cifs
+  until: ontapcfg_cifs is not failed or 'ERR_SKEW' not in ontapcfg_cifs.msg | default('')
+  retries: 20
+  delay: 30
   when: "'cifs' in ontapcfg_protocols"
 
 - name: "{{ svm.name }}: export policies"

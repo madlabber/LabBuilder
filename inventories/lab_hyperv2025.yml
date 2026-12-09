@@ -14,6 +14,7 @@ all:
     lab_lan1_dns_ip: "192.168.0.11"
     lab_domain_name:   "lab.test"
     lab_domain_controller: "dc01"
+    lab_runner_hostname: "ansible"   # the lab runner (roles/configure_runner): the gateway forwards SSH to it
   children:
     pfsense:
       hosts:
@@ -88,3 +89,35 @@ all:
           ontap_cluster_name:    "demo"
           ontap_cluster_mgmt_ip: 192.168.0.90
           vm_data_disk_gb:       2048
+
+    # The lab runner: configure_ontap goes through it
+    centos:
+      hosts:
+        ansible:
+          ip_address: 192.168.0.14
+          distro: "alma"
+          version: "9"
+          vm_memory_mb: 4096
+          vm_num_cpus: 2
+          vm_disk_gb: 160
+          install_ansible: true
+
+    # The Select cluster as SMB storage for the Hyper-V hosts: \\smb01.lab.test\vm01 (roles/configure_ontap)
+    ontap_clusters:
+      hosts:
+        demo:
+          ip_address: 192.168.0.90
+          configure_ontap_home_port: e0a      # ONTAP Select has no e0d
+          aggregate_auto_provision: true
+          extra_dns_records:
+            - { name: smb01, ip: 192.168.0.95 }
+          svms:
+            - name: svm_smb01
+              allowed_protocols: ["cifs"]
+              lifs:
+                - { name: lif_smb01, address: 192.168.0.95 }
+              cifs: { name: SMB01 }
+              volumes:
+                - { name: vm01, size: 500 }
+              shares:
+                - { name: vm01, continuously_available: true }
