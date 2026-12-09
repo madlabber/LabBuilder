@@ -18,7 +18,7 @@ dependencies = [
     "netapp-lib",
     "jmespath",
     "proxmoxer",
-    "passlib",
+    "passlib>=1.9.5",  # older ones cannot hash with bcrypt 5
     "bcrypt",
     "netaddr",
 ]
