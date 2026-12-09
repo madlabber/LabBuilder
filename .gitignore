@@ -5,6 +5,7 @@
 *.vib
 *.egg-info/
 .DS_Store
+.venv/
 .vscode/
 build/*
 diagrams/admin_vms.drawio

@@ -8,7 +8,7 @@ There are two ways to use this library:
 1. Write a playbook that calls the roles and tasks to assemble a lab, 
 2. Write an inventory file that describes a lab and pass it to the main.yml playbook.
     ```
-    ansible-playbook main.yml -i inventories/lab_mylabblueprint.yml
+    .venv/bin/ansible-playbook main.yml -i inventories/lab_mylabblueprint.yml
     ```
    or use the makefile task runner:
    ```
@@ -35,15 +35,14 @@ Supported Hypervisors:
 # Getting started
 --------
 ## Using make 
-1. Install ansible, then make install:
+1. Create the project virtual environment and install its dependencies:
     ``` 
     make install 
     ```
-    The sudo or "BECOME Password" prompt will prompt for the sudo password if required.
+    This creates `.venv` and installs the project dependencies there. The sudo or "BECOME Password" prompt is only for Ansible's system configuration tasks.
 
-    On macOS, install [Homebrew](https://brew.sh) first. `make install` uses it in place of dnf or apt, and does not ask for sudo.
-    - Without ansible, `make install` installs it with pip, and Homebrew's Python first when `python3` is older than 3.11.
-    - With Homebrew's ansible (`brew install ansible`), use a current one: pip cannot replace the `passlib` in an old one. Run `make install` again after every `brew upgrade ansible`. Each version has its own folder, and the Python libraries from `make install` stay behind in the old one.
+    Python 3.11 or newer is required. On macOS, install [Homebrew](https://brew.sh) first; `make install` uses it to install Python if the system Python is too old.
+    Makefile commands use the tools in `.venv` regardless of whether another Python environment is active.
 
 2. Configure your virtualization hosting environment variables in the main vars file:
     ```
@@ -100,9 +99,11 @@ make graph lab_test
 ```
 
 ## Using ansible-playbook
-1. Install ansible, then execute the install-requirements.yml playbook:
+1. Create the project environment and install its dependencies:
     ``` 
-    ansible-playbook playbooks/install.yml -K
+    python3 -m venv .venv
+    .venv/bin/python -m pip install -e .
+    .venv/bin/ansible-playbook playbooks/install.yml -K
     ```
 2. Configure your virtualization hosting environment variables in the main vars file:
     ```
@@ -114,11 +115,11 @@ make graph lab_test
 
 5. Run the prep.yml playbook to provision any required networking and storage defined in the blueprint
     ```
-    ansible-playbook playbooks/prep.yml -i inventories/lab_template.yml
+    .venv/bin/ansible-playbook playbooks/prep.yml -i inventories/lab_template.yml
     ```
 6. Run the main.yml playbook to build the lab environment as defined in the blueprint
     ```
-    ansible-playbook main.yml -i inventories/lab_template.yml
+    .venv/bin/ansible-playbook main.yml -i inventories/lab_template.yml
     ```
 
 ### using alternate main vars with ansible-playbook
