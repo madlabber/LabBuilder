@@ -56,9 +56,12 @@ all:
     vsims:
       hosts:
         # Cluster1 will be a 4-node with 2 HA pairs
+        # The first node adds the other three by serial number, so the second pair gets serials of its
+        # own: left at the defaults, node 3 has node 1's serial and stays outside the cluster.
         cluster1-01:
           partner:      "cluster1-02"
           cluster_name: "cluster1"
+          add_nodes_by_serial: "4034389-06-2,408236-85-08,408236-85-09"
           ovf_version:  "9.11.1"
           cluster_mgmt_ip: 192.168.0.90
           ip_address:      192.168.0.91
@@ -72,6 +75,8 @@ all:
           adp_enabled: "true"
         cluster1-03:
           partner:      "cluster1-04"
+          sys_serial_number: "408236-85-08"
+          partner_serial:    "408236-85-09"
           ovf_version:  "9.11.1"
           ip_address:      192.168.0.93
           partner_ip:      192.168.0.94
