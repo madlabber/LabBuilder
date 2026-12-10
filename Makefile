@@ -56,7 +56,7 @@ install:
 	fi; \
 	"$$PYTHON" -m venv "$(VENV)"; \
 	"$(VENV_PYTHON)" -m pip install -e .; \
-	"$(ANSIBLE_PLAYBOOK)" playbooks/install.yml $(BECOME_FLAG) $(args)
+	PATH="$(CURDIR)/$(VENV)/bin:$$PATH" "$(ANSIBLE_PLAYBOOK)" playbooks/install.yml $(BECOME_FLAG) $(args)
 
 # Forward goals after the target and inventory as Ansible options.
 ANSIBLE_ARGS_START = $(if $(filter install,$(firstword $(MAKECMDGOALS))),2,3)
