@@ -76,26 +76,46 @@ ANSIBLE_MAIN_ARGS = $(ANSIBLE_COMMON_ARGS) \
 lab:
 	@$(CHECK_VENV); \
 	$(CHECK_INVENTORY); \
+	if [ "$$(uname -s)" = Darwin ]; then \
+	  export OBJC_DISABLE_INITIALIZE_FORK_SAFETY=YES;  \
+	  export no_proxy="*"; \
+	fi; \
 	$(ANSIBLE_PLAYBOOK) main.yml -i "$(INVENTORY_FILE)" $(ANSIBLE_MAIN_ARGS) $(args)
 
 build:
 	@$(CHECK_VENV); \
 	$(CHECK_INVENTORY); \
+	if [ "$$(uname -s)" = Darwin ]; then \
+	  export OBJC_DISABLE_INITIALIZE_FORK_SAFETY=YES;  \
+	  export no_proxy="*"; \
+	fi; \
 	$(ANSIBLE_PLAYBOOK) main.yml -i "$(INVENTORY_FILE)" $(ANSIBLE_MAIN_ARGS) $(args)
 
 prep:
 	@$(CHECK_VENV); \
 	$(CHECK_INVENTORY); \
+	if [ "$$(uname -s)" = Darwin ]; then \
+	  export OBJC_DISABLE_INITIALIZE_FORK_SAFETY=YES;  \
+	  export no_proxy="*"; \
+	fi; \
 	$(ANSIBLE_PLAYBOOK) playbooks/prep.yml -i "$(INVENTORY_FILE)" $(ANSIBLE_COMMON_ARGS) $(args)
 
 post:
 	@$(CHECK_VENV); \
 	$(CHECK_INVENTORY); \
+	if [ "$$(uname -s)" = Darwin ]; then \
+	  export OBJC_DISABLE_INITIALIZE_FORK_SAFETY=YES;  \
+	  export no_proxy="*"; \
+	fi; \
 	$(ANSIBLE_PLAYBOOK) playbooks/post.yml -i "$(INVENTORY_FILE)" $(ANSIBLE_COMMON_ARGS) $(args)
 
 graph:
 	@$(CHECK_VENV); \
 	$(CHECK_INVENTORY); \
+	if [ "$$(uname -s)" = Darwin ]; then \
+	  export OBJC_DISABLE_INITIALIZE_FORK_SAFETY=YES;  \
+	  export no_proxy="*"; \
+	fi; \
 	$(ANSIBLE_INVENTORY) --graph -i "$(INVENTORY_FILE)" $(if $(limit),-l $(limit))
 
 diagram:
