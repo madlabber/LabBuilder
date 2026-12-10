@@ -25,7 +25,7 @@ all:
         # esx04:
         #   ip_address: 192.168.0.54
       vars:
-          esx_version: "8.0a"
+          ovf_file: "files/Nested_ESXi8.0u3_Appliance_Template_v1.ova"
           vm_memory_mb: 10240
           vm_num_cpus: 2
           vm_disk1_size_gb: 4

@@ -254,7 +254,6 @@
   roles:
     - role: deploy_ovf_esxi
       vars:
-        ovf_version: "{{esx_version}}" #7.0u1, 7.0, 6.7u3, 6.7u2, 6.7u1, 6.7 ... 6.0?
         vm_name:      "{{lab_prefix | default('')}}{{inventory_hostname}}"
         vm_network:   "{{ lab_lan1_portgroup }}"
         vm_datastore: "{{ lab_vm_datastore }}"

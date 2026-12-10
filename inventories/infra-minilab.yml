@@ -40,19 +40,7 @@ all:
         install_xrdp: true
         install_ansible: true
         network_device_type: virtio
-    # vcenter:
-    #   hosts:
-    #     vc:
-    #       ip_address: 192.168.8.20
-    #       ovf_file: "files/VMware-vCenter-Server-Appliance-8.0.0.10000-20519528_OVF10.ova"
-    # esx:
-    #   hosts:
-    #     esx51:
-    #       ip_address: 192.168.8.51
-    #       cluster: "Resource Cluster"
-    #   vars:
-    #       esx_version: "8.0u2"
-    #       enable_ssh: 'True'
+
     ontapselecteval:
       hosts:
         cluster1-01:  

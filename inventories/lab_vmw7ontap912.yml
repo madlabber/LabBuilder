@@ -55,7 +55,6 @@ all:
         # esx04:
         #   ip_address: 192.168.0.54
       vars:
-          esx_version: "7.0u3"
           vm_memory_mb: 10240
           vm_num_cpus: 2
           vm_disk1_size_gb: 4

@@ -65,7 +65,7 @@ all:
           vm_memory_mb: 22528
           vm_disk2_size_gb: 500
       vars:
-          esx_version: "6.7u3"
+          ovf_file: "files/Nested_ESXi6.7u3_Appliance_Template_v1.ova"
           vm_num_cpus: 6
           vm_disk1_size_gb: 8
           create_local_vmfs: 'False'

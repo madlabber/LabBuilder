@@ -1,24 +1,11 @@
 state: present
 distro: esxi
-version: "8.0u3"
-files_dir: "{{playbook_dir}}/files"
-
-versions:
-  esxi: 
-    "7.0":
-      ovf_file: "{{files_dir}}/Nested_ESXi7.0_Appliance_Template_v1.ova"
-    "8.0u1a":
-      ovf_file: "{{files_dir}}/Nested_ESXi8.0u1a_Appliance_Template_v1.ova"
-    "8.0u2":
-      ovf_file: "{{files_dir}}/Nested_ESXi8.0u2_Appliance_Template_v1.ova"
-    "8.0u3":
-      ovf_file: "{{files_dir}}/Nested_ESXi8.0u3_Appliance_Template_v1.ova"
 
 # default to false to accept the default adapters from the OVA file
 network_adapters: false
 
 # defaults
-ovf_file: ""
+ovf_file: "files/Nested_ESXi8.0u3_Appliance_Template_v1.ova"
 ovf_url: ""
 vm_name: "esxi"
 vm_network: "VM Network"
