@@ -41,13 +41,16 @@ esx:
 | esx_username | **root** | the host's login |
 | esx_password | **lab_password** | set it on a host with a different password |
 | configure_esx_wait | **1800** | seconds to wait for a host that is still starting |
-| esx_vib_staging | **/tmp** | where a VIB is put on the host for its install |
+| esx_vib_staging | **/tmp** | where a VIB is put for its install on a host with no local datastore |
 
 ## What each one does
 
 - **extra_vibs**: there is no API module that installs a VIB, so `esxcli` does it on the host over
-  SSH (see below). Each file is copied to `/tmp` on the host, a ramdisk, so the host needs no
-  datastore, and removed again afterwards. `esxcli` itself says what a file would do (a dry run of
+  SSH (see below). Each file is put on the host's first local (VMFS) datastore through the API, and
+  removed again afterwards. A host with no local datastore gets it in `/tmp`, a ramdisk, copied over
+  SSH instead. **ESXi 7 needs a local datastore for this**: copying over SSH needs Python 3.9 on the
+  host with ansible-core 2.20 or newer, and ESXi 7 has 3.8. ESXi 7 is best effort. `esxcli` itself
+  says what a file would do (a dry run of
   the install). Upgrade only: a file is installed when the host has no VIB of that name
   (`esxcli software vib install --no-sig-check`), or an older version of it (`esxcli software vib
   update`). A file older than what the host has is left alone, with a message; with `state=force`
@@ -76,7 +79,7 @@ esx:
 
 A host that was just built is waited for, up to `configure_esx_wait`.
 
-Everything goes through the host's API except VIBs and the search for a blank disk. Those run
+Everything goes through the host's API except installing VIBs and the search for a blank disk. Those run
 commands on the host with Ansible's own SSH connection, as `root` with the host's password, and
 through the lab runner in an isolated lab. SSH is turned on on the host for them and off again if
 it was off. Password logins need ansible-core 2.19 or newer where LabBuilder runs, or `sshpass`
