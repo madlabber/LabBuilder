@@ -3,6 +3,8 @@ VENV := .venv
 VENV_PYTHON := $(VENV)/bin/python
 ANSIBLE_PLAYBOOK := $(VENV)/bin/ansible-playbook
 ANSIBLE_INVENTORY := $(VENV)/bin/ansible-inventory
+# The Python versions ansible-core 2.19 runs on (pyproject.toml)
+PYTHON_OK := -c 'import sys; sys.exit(not (3, 11) <= sys.version_info[:2] <= (3, 13))'
 CHECK_VENV = test -x "$(ANSIBLE_PLAYBOOK)" || { printf '%s\n' 'Project environment not found; run make install first' >&2; exit 2; }
 
 # Prevent make from throwing errors on unknown targets/inventories
@@ -25,8 +27,12 @@ BECOME_FLAG := $(shell [ "$$(uname -s)" = Darwin ] || [ "$$(id -u)" -eq 0 ] || e
 install:
 	@set -e; \
 	PYTHON=python3; \
-	if ! "$$PYTHON" -c 'import sys; sys.exit(sys.version_info < (3, 11))' 2>/dev/null; then \
-		if command -v python3.11 >/dev/null 2>&1; then \
+	if ! "$$PYTHON" $(PYTHON_OK) 2>/dev/null; then \
+		if command -v python3.13 >/dev/null 2>&1; then \
+			PYTHON=python3.13; \
+		elif command -v python3.12 >/dev/null 2>&1; then \
+			PYTHON=python3.12; \
+		elif command -v python3.11 >/dev/null 2>&1; then \
 			PYTHON=python3.11; \
 		elif [ "$$(uname -s)" = Darwin ]; then \
 			if ! command -v brew >/dev/null 2>&1; then \
@@ -46,13 +52,17 @@ install:
 			$$SUDO $$PKG_MANAGER install -y python3.11; \
 			PYTHON=python3.11; \
 		else \
-			echo "Python 3.11 or newer is required; install it with your system package manager and run make install again" >&2; \
+			echo "Python 3.11 to 3.13 is required; install it with your system package manager and run make install again" >&2; \
 			exit 1; \
 		fi; \
 	fi; \
-	if ! "$$PYTHON" -c 'import sys; sys.exit(sys.version_info < (3, 11))'; then \
-		echo "Python 3.11 or newer is required; install it and run make install again" >&2; \
+	if ! "$$PYTHON" $(PYTHON_OK); then \
+		echo "Python 3.11 to 3.13 is required; install it and run make install again" >&2; \
 		exit 1; \
+	fi; \
+	if [ -x "$(VENV_PYTHON)" ] && ! "$(VENV_PYTHON)" $(PYTHON_OK) 2>/dev/null; then \
+		echo "$(VENV) has a Python that ansible-core 2.19 does not run on; making it again with $$PYTHON"; \
+		rm -rf "$(VENV)"; \
 	fi; \
 	"$$PYTHON" -m venv "$(VENV)"; \
 	"$(VENV_PYTHON)" -m pip install -e .; \
