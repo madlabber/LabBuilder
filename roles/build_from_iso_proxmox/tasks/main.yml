@@ -24,6 +24,19 @@
     - state == "absent" or state == "force"
     - pve_address != ''
 
+- name: skip vm if present and not forced (vmw)
+  include_tasks: vmw_present.yml
+  when:
+    - state != "absent"
+    - vcenter_address ~ esxi_address != ''
+    - pve_address == ''
+
+- name: skip vm if present and not forced (pve)
+  include_tasks: pve_present.yml
+  when:
+    - state != "absent"
+    - pve_address != ''
+
 - name: build vm on VMware
   include_tasks: vmw_main.yml
   when: 

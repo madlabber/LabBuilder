@@ -1,0 +1,28 @@
+---
+# As in build_from_iso_esx: a VM that is already there is not built again (state=force rebuilds it)
+- name: check if vm is present in vmware inventory
+  community.vmware.vmware_guest_info:
+    hostname: '{{ vcenter_address }}'
+    username: '{{ vcenter_username }}'
+    password: '{{ vcenter_password }}'
+    validate_certs: no
+    datacenter: "{{vcenter_datacenter}}"
+    name: "{{vm_name}}"
+  register: vm_info
+  ignore_errors: true
+  delegate_to: localhost
+
+- name: print a message if vm is present and not forced
+  debug:
+    msg: "VM {{vm_name}} is already present. Use state=force to rebuild."
+  when:
+    - vm_info.instance is defined
+    - vm_info.instance|length > 0
+    - state|default('present') != 'force'
+
+- name: end play for this host if vm is present and not forced
+  meta: end_host
+  when:
+    - vm_info.instance is defined
+    - vm_info.instance|length > 0
+    - state|default('present') != 'force'
