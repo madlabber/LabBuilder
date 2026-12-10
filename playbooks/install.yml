@@ -160,6 +160,19 @@
       register: drawio_release
       when: ansible_facts['pkg_mgr'] in ["dnf", "yum", "apt"]
 
+    # EL10 dropped libXScrnSaver, which the draw.io RPM requires; EPEL 10 has it.
+    # RHEL itself has no epel-release package; there draw.io is left out with a message below.
+    - name: Add EPEL on EL10 for draw.io
+      ansible.builtin.dnf:
+        name: epel-release
+        state: present
+      failed_when: false
+      become: true
+      when:
+        - ansible_facts['os_family'] == 'RedHat'
+        - ansible_facts['distribution'] != 'Fedora'
+        - ansible_facts['distribution_major_version'] | int >= 10
+
     # alsa-lib and mesa-libgbm: draw.io needs them but its RPM does not ask for them (missing on EL8)
     - name: Install draw.io Desktop x86_64 RPM
       ansible.builtin.command:
@@ -182,7 +195,6 @@
       become: true
       when: ansible_facts['pkg_mgr'] in ["dnf", "yum"]
 
-    # EL10 dropped libXScrnSaver, which the RPM requires; EPEL 10 has it
     - name: Say why draw.io was not installed
       ansible.builtin.debug:
         msg: >-
