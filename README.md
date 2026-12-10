@@ -41,7 +41,7 @@ Supported Hypervisors:
     ```
     This creates `.venv` and installs the project dependencies there. The sudo or "BECOME Password" prompt is only for Ansible's system configuration tasks.
 
-    Python 3.11 or newer is required. On macOS, install [Homebrew](https://brew.sh) first; `make install` uses it to install Python if the system Python is too old.
+    Python 3.11 or newer is required. If needed, `make install` installs Python 3.11 with Homebrew on macOS, or the system package manager on Debian/Ubuntu and RHEL-family Linux. Install [Homebrew](https://brew.sh) first on macOS.
     Makefile commands use the tools in `.venv` regardless of whether another Python environment is active.
 
 2. Configure your virtualization hosting environment variables in the main vars file:

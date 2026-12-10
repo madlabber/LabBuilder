@@ -14,36 +14,47 @@ CHECK_VENV = test -x "$(ANSIBLE_PLAYBOOK)" || { printf '%s\n' 'Project environme
 configure:
 	@mkdir -p vars; \
 	NAME="$${config:-main}"; \
-	if [ ! -f vars/$$NAME.yml ]; then \
-		cp vars/main.yml.example vars/$$NAME.yml; \
-	fi; \
+	if [ ! -f vars/secrets.yml ]; then cp vars/secrets.yml.example vars/secrets.yml; fi; \
+	if [ ! -f vars/$$NAME.yml ];  then cp vars/main.yml.example    vars/$$NAME.yml; fi; \
 	nano vars/$$NAME.yml
 
-# Only pass -K if we are not already root and sudo requires a password
+# Ask for the become password on non-root systems; a cached sudo credential can expire during setup.
 # Never on macOS: Homebrew does not run under sudo
-BECOME_FLAG := $(shell [ "$$(uname -s)" = Darwin ] || [ "$$(id -u)" -eq 0 ] || sudo -n true 2>/dev/null || echo "-K")
+BECOME_FLAG := $(shell [ "$$(uname -s)" = Darwin ] || [ "$$(id -u)" -eq 0 ] || echo "-K")
 
-# On macOS the bootstrap installs Homebrew's Python when python3 is older than pyproject.toml asks for
-# (the Xcode tools bring 3.9)
 install:
 	@set -e; \
-	if [ "$$(uname -s)" = Darwin ] && ! command -v brew >/dev/null 2>&1; then \
-		echo "Homebrew not found; install it from https://brew.sh, then run make install again" >&2; \
-		exit 1; \
+	PYTHON=python3; \
+	if ! "$$PYTHON" -c 'import sys; sys.exit(sys.version_info < (3, 11))' 2>/dev/null; then \
+		if command -v python3.11 >/dev/null 2>&1; then \
+			PYTHON=python3.11; \
+		elif [ "$$(uname -s)" = Darwin ]; then \
+			if ! command -v brew >/dev/null 2>&1; then \
+				echo "Homebrew not found; install it from https://brew.sh, then run make install again" >&2; \
+				exit 1; \
+			fi; \
+			brew install python@3.11; \
+			PYTHON="$$(brew --prefix python@3.11)/bin/python3.11"; \
+		elif command -v apt-get >/dev/null 2>&1; then \
+			if [ "$$(id -u)" -eq 0 ]; then SUDO=; else SUDO=sudo; fi; \
+			$$SUDO apt-get update; \
+			$$SUDO apt-get install -y python3.11 python3.11-venv; \
+			PYTHON=python3.11; \
+		elif command -v dnf >/dev/null 2>&1 || command -v yum >/dev/null 2>&1; then \
+			if [ "$$(id -u)" -eq 0 ]; then SUDO=; else SUDO=sudo; fi; \
+			if command -v dnf >/dev/null 2>&1; then PKG_MANAGER=dnf; else PKG_MANAGER=yum; fi; \
+			$$SUDO $$PKG_MANAGER install -y python3.11; \
+			PYTHON=python3.11; \
+		else \
+			echo "Python 3.11 or newer is required; install it with your system package manager and run make install again" >&2; \
+			exit 1; \
+		fi; \
 	fi; \
-	if [ "$$(uname -s)" = Darwin ] && ! python3 -c 'import sys; sys.exit(sys.version_info < (3, 11))' 2>/dev/null; then \
-		brew install python; \
-		PATH="$$(brew --prefix)/bin:$$PATH"; \
-	fi; \
-	if ! command -v python3 >/dev/null 2>&1; then \
+	if ! "$$PYTHON" -c 'import sys; sys.exit(sys.version_info < (3, 11))'; then \
 		echo "Python 3.11 or newer is required; install it and run make install again" >&2; \
 		exit 1; \
 	fi; \
-	if ! python3 -c 'import sys; sys.exit(sys.version_info < (3, 11))'; then \
-		echo "Python 3.11 or newer is required; install it and run make install again" >&2; \
-		exit 1; \
-	fi; \
-	python3 -m venv "$(VENV)"; \
+	"$$PYTHON" -m venv "$(VENV)"; \
 	"$(VENV_PYTHON)" -m pip install -e .; \
 	"$(ANSIBLE_PLAYBOOK)" playbooks/install.yml $(BECOME_FLAG) $(args)
 
