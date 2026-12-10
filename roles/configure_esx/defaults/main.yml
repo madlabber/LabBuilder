@@ -3,7 +3,7 @@ esx_username: root                   # the host's login
 esx_password: "{{ lab_password }}"   # as the ESXi build sets it; set it on a host with another password
 configure_esx_wait: 1800             # seconds to wait for a host that is still starting
 # reboot_esxi_host:                  # not set: reboot when a VIB that was just installed requires it. true: always reboot after a VIB install. false: never
-esx_vib_staging: /tmp                # where a VIB is put on the host for its install (a ramdisk, so no datastore is needed)
+esx_vib_staging: /tmp                # where a VIB is put on a host with no local datastore (a ramdisk); with one, the datastore is used
 
 extra_vibs: []
 advanced_settings: {}

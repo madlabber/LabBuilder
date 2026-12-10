@@ -4,21 +4,23 @@
 # one. A VIB that would replace one is put in with "vib update", which only takes a newer version;
 # with state=force, with "vib install", which also takes an older one.
 # "|| exit 1": ssh's own failures exit 255, so a command's failure must not.
+# A host with a local datastore already has the file there (install_vibs.yml)
 - name: Copy {{ esxcfg_vib | basename }} to the host
   ansible.builtin.copy:
     src: "{{ esxcfg_vib }}"
-    dest: "{{ esx_vib_staging }}/{{ esxcfg_vib | basename }}"
+    dest: "{{ esxcfg_vib_dir }}/{{ esxcfg_vib | basename }}"
     mode: "0600"
   changed_when: false   # staged for the install and removed after it
+  when: esxcfg_vib_datastore == ''
 
 - name: Install {{ esxcfg_vib | basename }}
   vars:
     esxcfg_vib_command: >-
       esxcli software vib {{ 'install' if esxcfg_vib_old == '' or state | default('present') == 'force' else 'update' }}
-      -v '{{ esx_vib_staging }}/{{ esxcfg_vib | basename }}' --no-sig-check || exit 1
+      -v '{{ esxcfg_vib_dir }}/{{ esxcfg_vib | basename }}' --no-sig-check || exit 1
   block:
     - name: See what {{ esxcfg_vib | basename }} would do
-      ansible.builtin.raw: "esxcli software vib install -v '{{ esx_vib_staging }}/{{ esxcfg_vib | basename }}' --no-sig-check --dry-run || exit 1"
+      ansible.builtin.raw: "esxcli software vib install -v '{{ esxcfg_vib_dir }}/{{ esxcfg_vib | basename }}' --no-sig-check --dry-run || exit 1"
       register: esxcfg_vib_dry
       changed_when: false
 
