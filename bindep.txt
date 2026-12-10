@@ -3,8 +3,11 @@ curl
 mtools
 xorriso
 binutils
-xorg-x11-server-Xvfb [platform:rpm]
+# Profile "display" is optional: a headless display for draw.io (scripts/drawio2png.sh).
+# make install installs the first one the system has. EL10 has no Xvfb; its xwfb-run
+# (package xwayland-run) runs X clients on Xwayland.
+xorg-x11-server-Xvfb [platform:rpm display]
+xwayland-run [platform:rpm display]
 qemu-img [platform:rpm]
-xvfb [platform:dpkg]
+xvfb [platform:dpkg display]
 qemu-utils [platform:dpkg]
-
