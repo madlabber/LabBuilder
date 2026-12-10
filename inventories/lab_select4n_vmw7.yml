@@ -12,7 +12,10 @@ all:
     lab_lan1_gateway: "192.168.0.1"
     lab_lan1_dns_ip: "192.168.0.1"
     lab_domain_name:   "lab.local"
-    lab_domain_controller: "dc01"
+    lab_domain_controller: "{{ groups['dc'] | first }}"
+    lab_files:
+      vcenter_ova: "files/VMware-vCenter-Server-Appliance-7.0.3.02500-24927011_OVF10.ova"
+      esx_iso: "VMware-VMvisor-Installer-7.0U3n-21930508.iso"
   children:
     pfsense:
       hosts:
@@ -38,7 +41,7 @@ all:
           ip_address: 192.168.0.50
           vm_fqdn: "vcsa.lab.local"
           ova_location: "files/VMware"
-          vcenter_ova: "VMware-vCenter-Server-Appliance-7.0.2.00100-17920168_OVF10.ova"
+          vcenter_ova: "{{ lab_files.vcenter_ova }}"
     nestedesx:
       hosts:
         esx01:
@@ -54,7 +57,7 @@ all:
           ip_address: 192.168.0.54
           vm_memory_mb: 22528
       vars:
-          esx_version: "7.0u2"
+          install_iso: "{{ lab_files.esx_iso }}"
           vm_num_cpus: 6
           vm_disk1_size_gb: 40
           vm_disk2_size_gb: 2600

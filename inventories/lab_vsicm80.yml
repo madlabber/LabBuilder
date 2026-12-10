@@ -172,10 +172,8 @@ all:
           ip_address: 172.20.10.52
         sa-esxi-03:
           ip_address: 172.20.10.53
-          esx_version: "7.0u3"
           ovf_file: "files/Nested_ESXi7.0u3_Appliance_Template_v1.ova"
       vars:
-          esx_version: "8.0u3"
           ovf_file: "files/Nested_ESXi8.0u3_Appliance_Template_v1.ova"
           
           vm_memory_mb: 16384

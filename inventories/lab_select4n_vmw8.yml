@@ -49,7 +49,6 @@ all:
         esx04:
           ip_address: 192.168.0.54
       vars:
-          esx_version: "8.0u3"
           install_iso: "VMware-VMvisor-Installer-8.0U3-24022510.x86_64.iso"
           vm_memory_mb: 24576
           vm_num_cpus: 6
