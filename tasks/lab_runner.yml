@@ -19,7 +19,7 @@
         gateway_vm_name: "{{ lab_prefix | default('') }}gateway"
         gateway_lan_prefix: "{{ (lab_lan1_gateway.split('.'))[:3] | join('.') }}."
 
-    - name: Add the lab runner to the inventory ({{ lab_runner_name }} at {{ gateway_wan_ip }}:{{ lab_runner_port | default(22) }})
+    - name: Add the lab runner to the inventory ({{ lab_runner_name }} at {{ gateway_wan_ip | default('?') }}:{{ lab_runner_port | default(22) }})
       ansible.builtin.add_host:
         hostname: lab_runner
         ansible_host: "{{ gateway_wan_ip }}"
