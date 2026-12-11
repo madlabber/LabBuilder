@@ -77,6 +77,53 @@
         - ansible_facts['os_family'] != 'Darwin'
         - bindep_check.stdout_lines | length > 0
 
+    # Optional: a headless display for draw.io, from the "display" profile in bindep.txt.
+    # One is enough, so the first that installs wins (EL10 has xwayland-run, not Xvfb).
+    - name: Check for a headless display for draw.io
+      ansible.builtin.shell: command -v xvfb-run || command -v xwfb-run
+      register: display_cmd
+      changed_when: false
+      failed_when: false
+      when: ansible_facts['os_family'] != 'Darwin'
+
+    - name: List the headless display packages via bindep
+      ansible.builtin.command:
+        argv:
+          - "{{ ansible_playbook_python }}"
+          - -m
+          - bindep
+          - -b
+          - -f
+          - "{{ project_root }}/bindep.txt"
+          - display
+      register: bindep_display
+      changed_when: false
+      failed_when: bindep_display.rc not in [0, 1]
+      when:
+        - ansible_facts['os_family'] != 'Darwin'
+        - display_cmd.rc != 0
+
+    - name: Install a headless display for draw.io (optional)
+      ansible.builtin.shell: |
+        for p in {{ bindep_display.stdout_lines | reject('in', bindep_check.stdout_lines) | map('quote') | join(' ') }}; do
+          {{ ansible_facts['pkg_mgr'] }} install -y "$p" && exit 0
+        done
+        exit 1
+      register: display_install
+      changed_when: display_install.rc == 0
+      failed_when: false
+      become: true
+      when:
+        - ansible_facts['os_family'] != 'Darwin'
+        - display_cmd.rc != 0
+
+    - name: Say that draw.io has no headless display
+      ansible.builtin.debug:
+        msg: >-
+          None of {{ bindep_display.stdout_lines | reject('in', bindep_check.stdout_lines) | join(', ') }} could be
+          installed, so make diagram cannot export PNGs here. The rest of make install goes on.
+      when: display_install.rc | default(0) != 0
+
     # bindep does not know Homebrew, so the macOS packages are listed here
     - name: List installed Homebrew packages on macOS
       ansible.builtin.command:
@@ -113,12 +160,28 @@
       register: drawio_release
       when: ansible_facts['pkg_mgr'] in ["dnf", "yum", "apt"]
 
+    # EL10 dropped libXScrnSaver, which the draw.io RPM requires; EPEL 10 has it.
+    # RHEL itself has no epel-release package; there draw.io is left out with a message below.
+    - name: Add EPEL on EL10 for draw.io
+      ansible.builtin.dnf:
+        name: epel-release
+        state: present
+      failed_when: false
+      become: true
+      when:
+        - ansible_facts['os_family'] == 'RedHat'
+        - ansible_facts['distribution'] != 'Fedora'
+        - ansible_facts['distribution_major_version'] | int >= 10
+
+    # alsa-lib and mesa-libgbm: draw.io needs them but its RPM does not ask for them (missing on EL8)
     - name: Install draw.io Desktop x86_64 RPM
       ansible.builtin.command:
         argv:
           - "{{ ansible_facts['pkg_mgr'] }}"
           - install
           - -y
+          - alsa-lib
+          - mesa-libgbm
           - >-
             {{
               drawio_release.json.assets
@@ -127,9 +190,19 @@
               | first
             }}
       register: drawio_rpm_install
-      changed_when: "'Nothing to do.' not in drawio_rpm_install.stdout"
+      changed_when: drawio_rpm_install.rc == 0 and 'Nothing to do.' not in drawio_rpm_install.stdout
+      failed_when: false
       become: true
       when: ansible_facts['pkg_mgr'] in ["dnf", "yum"]
+
+    - name: Say why draw.io was not installed
+      ansible.builtin.debug:
+        msg: >-
+          draw.io was not installed, so make diagram cannot export PNGs here; the rest of make install goes on.
+          {{ 'It needs libXScrnSaver, which is in EPEL: dnf install epel-release, then make install again.'
+             if 'libXScrnSaver' in drawio_rpm_install.stderr ~ drawio_rpm_install.stdout else '' }}
+          {{ (drawio_rpm_install.stderr_lines | last) | default('') }}
+      when: drawio_rpm_install.rc | default(0) != 0
 
     - name: Download draw.io Desktop amd64 DEB
       ansible.builtin.get_url:
@@ -170,7 +243,9 @@
         src: /opt/drawio/drawio
         dest: /usr/local/bin/drawio
         state: link
-      when: not (ansible_facts['files']['/usr/local/bin/drawio'] is defined) and ansible_facts['os_family'] != 'Darwin'
+      when:
+        - not (ansible_facts['files']['/usr/local/bin/drawio'] is defined) and ansible_facts['os_family'] != 'Darwin'
+        - drawio_rpm_install.rc | default(0) == 0
       become: true
 
     # Patch default 10s socket timeout in vmware_deploy_ovf to prevent large OVA upload timeouts

@@ -21,10 +21,20 @@ mkdir -p "$OUT_DIR"
 BASENAME="$(basename "${INPUT_FILE%.drawio}")"
 OUTPUT_FILE="${OUT_DIR%/}/${BASENAME}.png"
 
-# macOS has a display, so no xvfb-run there
+if ! command -v drawio >/dev/null 2>&1; then
+  echo "Error: draw.io is not installed (make install installs it; on EL10 it needs EPEL)" >&2
+  exit 1
+fi
+
+# macOS has a display, so no xvfb-run there. EL10 has no Xvfb: xwfb-run runs draw.io on Xwayland.
 if [[ "$(uname -s)" == "Darwin" ]]; then
   drawio -x -f png -o "$OUTPUT_FILE" "$INPUT_FILE"
-else
+elif command -v xvfb-run >/dev/null 2>&1; then
   xvfb-run -a drawio -x -f png -o "$OUTPUT_FILE" "$INPUT_FILE" --no-sandbox
+elif command -v xwfb-run >/dev/null 2>&1; then
+  xwfb-run -- drawio -x -f png -o "$OUTPUT_FILE" "$INPUT_FILE" --no-sandbox
+else
+  echo "Error: no headless display for draw.io: install xorg-x11-server-Xvfb, xwayland-run (EL10) or xvfb" >&2
+  exit 1
 fi
 echo "Exported: $OUTPUT_FILE"
