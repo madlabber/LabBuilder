@@ -34,7 +34,9 @@ with `lab_password`, as the vCenter and ESXi builds set them.
 
 ## How it reaches vCenter
 
-- If vCenter's port 443 answers from the machine running LabBuilder, the tasks run there.
+- If vCenter's port 443 answers from the machine running LabBuilder, the tasks run there. When
+  the lab has no runner this is the only way, so LabBuilder waits for a vCenter that is still
+  starting, up to `configure_vsphere_wait` seconds (default 5400).
 - If not (the lab network is isolated), they run on the lab runner: the Ansible VM named by
   `lab_runner_hostname`, set up by `roles/configure_runner` just before this role. LabBuilder
   reaches it at the gateway's WAN address, port 22 (`tasks/lab_runner.yml`, which finds that

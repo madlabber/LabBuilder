@@ -2,11 +2,13 @@
 # The vSphere tasks run wherever vCenter's API answers: here when the lab network is routed, or else
 # on the lab runner (lab_runner_hostname, set up by roles/configure_runner), which LabBuilder
 # reaches over SSH at the gateway's WAN address. vsphere_runner is where they run.
+# With no lab runner this is the only way to reach vCenter, so wait for one that was just built
+# (up to configure_vsphere_wait); with a runner, a short check here and then the runner waits.
 - name: Check whether vCenter answers from here ({{ vsphere_address }}:443)
   ansible.builtin.wait_for:
     host: "{{ vsphere_address }}"
     port: 443
-    timeout: 3
+    timeout: "{{ 3 if lab_runner_hostname | default('') in hostvars else configure_vsphere_wait }}"
   delegate_to: localhost
   register: vsphere_direct
   ignore_errors: true
