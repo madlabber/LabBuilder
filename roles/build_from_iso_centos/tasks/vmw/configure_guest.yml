@@ -100,6 +100,8 @@
   loop:
     - "dnf install -y epel-release"
     - "dnf install -y xrdp"
+    # EPEL's xrdp comes with Xvnc, but its default session is Xorg, which needs xorgxrdp: leave only Xvnc
+    - sed -i '/^\[Xorg\]/,/^$/s/^/#/' /etc/xrdp/xrdp.ini
     - "xrdp-keygen xrdp auto"
     - "systemctl enable xrdp --now"
     - "firewall-cmd --permanent --add-port=3389/tcp"
