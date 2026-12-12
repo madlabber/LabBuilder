@@ -244,11 +244,22 @@ class DrawioBuilder:
         return ET.tostring(self.mxfile, encoding="unicode")
 
 
-def octet(ip_str: str) -> str:
+def ip_suffix(ip_str: str, prefix_length) -> str:
     val = str(ip_str).strip()
     if not val or "." not in val:
         return ""
-    return f".{val.split('.')[-1]}"
+    try:
+        suffix_octets = 2 if int(prefix_length) < 24 else 1
+    except (TypeError, ValueError):
+        suffix_octets = 1
+    return f".{'.'.join(val.split('.')[-suffix_octets:])}"
+
+
+def merge_host_vars(host_name, host_vars, all_hosts):
+    return {
+        **(all_hosts.get(host_name, {}) or {}),
+        **(host_vars or {}),
+    }
 
 
 def extract_subnets(all_vars: dict) -> list:
@@ -268,7 +279,7 @@ def extract_subnets(all_vars: dict) -> list:
                 except ValueError:
                     subnet_str = gw
             color, default_desc = BUS_PALETTE[(idx - 1) % len(BUS_PALETTE)]
-            desc = all_vars.get(f"lab_lan{idx}_name", default_desc)
+            desc = all_vars.get(f"lab_lan{idx}_label", default_desc)
             lans.append({
                 "index": idx,
                 "key": f"lan{idx}",
@@ -308,8 +319,11 @@ def generate_diagram(yaml_path: Path, out_dir: Path, icons_dir: Path):
         print(f"Skipping non-inventory YAML: {yaml_path}")
         return
 
-    all_vars = data.get("all", {}).get("vars", {}) or {}
-    children = data.get("all", {}).get("children", {}) or {}
+    all_group = data.get("all", {})
+    all_hosts = all_group.get("hosts", {}) or {}
+    all_vars = all_group.get("vars", {}) or {}
+    children = all_group.get("children", {}) or {}
+    lan1_prefix_length = all_vars.get("lab_lan1_netmask_cidr", "24")
 
     lab_name = yaml_path.stem
     lans = extract_subnets(all_vars)
@@ -329,7 +343,7 @@ def generate_diagram(yaml_path: Path, out_dir: Path, icons_dir: Path):
     default_rdp_candidate = None
 
     for hname, hvars in (pf_grp.get("hosts", {}) or {}).items():
-        hvars = hvars or {}
+        hvars = merge_host_vars(hname, hvars, all_hosts)
         merged_pf = {**pf_gvars, **hvars}
         if merged_pf.get("nat") or merged_pf.get("nat_rules"):
             has_nat_rules = True
@@ -353,7 +367,7 @@ def generate_diagram(yaml_path: Path, out_dir: Path, icons_dir: Path):
         grp = children.get(grp_name, {}) or {}
         gvars = grp.get("vars", {}) or {}
         for hname, hvars in (grp.get("hosts", {}) or {}).items():
-            hvars = hvars or {}
+            hvars = merge_host_vars(hname, hvars, all_hosts)
             merged = {**gvars, **hvars}
             host_lans = detect_connected_lans(hvars, gvars, total_lans)
             if is_truthy(merged.get("nested_virtualization")):
@@ -381,7 +395,7 @@ def generate_diagram(yaml_path: Path, out_dir: Path, icons_dir: Path):
         grp = children.get(grp_name, {}) or {}
         gvars = grp.get("vars", {}) or {}
         for hname, hvars in (grp.get("hosts", {}) or {}).items():
-            hvars = hvars or {}
+            hvars = merge_host_vars(hname, hvars, all_hosts)
             merged = {**gvars, **hvars}
             host_lans = detect_connected_lans(hvars, gvars, total_lans)
             bot_icon = resolve_linux_icon(merged.get("distro") or (grp_name if grp_name == "ubuntu" else ""), ICON_FILES, icons_dir)
@@ -412,7 +426,7 @@ def generate_diagram(yaml_path: Path, out_dir: Path, icons_dir: Path):
         grp = children.get(grp_name, {}) or {}
         gvars = grp.get("vars", {}) or {}
         for hname, hvars in (grp.get("hosts", {}) or {}).items():
-            hvars = hvars or {}
+            hvars = merge_host_vars(hname, hvars, all_hosts)
             merged = {**gvars, **hvars}
             ovf_str = str(merged.get("ovf_file", merged.get("install_file", ""))).lower()
             is_ova = ovf_str.endswith(".ova") or grp_name == "ova"
@@ -453,7 +467,7 @@ def generate_diagram(yaml_path: Path, out_dir: Path, icons_dir: Path):
         grp = children.get(grp_name, {}) or {}
         gvars = grp.get("vars", {}) or {}
         for hname, hvars in (grp.get("hosts", {}) or {}).items():
-            hvars = hvars or {}
+            hvars = merge_host_vars(hname, hvars, all_hosts)
             hv_lans = detect_connected_lans(hvars, gvars, total_lans, allow_extra_lans=True)
             bottom_nodes.append({
                 "role": "hypervisor",
@@ -468,7 +482,7 @@ def generate_diagram(yaml_path: Path, out_dir: Path, icons_dir: Path):
         grp = children.get(grp_name, {}) or {}
         gvars = grp.get("vars", {}) or {}
         for hname, hvars in (grp.get("hosts", {}) or {}).items():
-            hvars = hvars or {}
+            hvars = merge_host_vars(hname, hvars, all_hosts)
             merged = {**gvars, **hvars}
             cname = merged.get("ontap_cluster_name", merged.get("cluster_name", hname))
             cip = str(merged.get("ontap_cluster_mgmt_ip", merged.get("cluster_mgmt_ip", hvars.get("ip_address", ""))))
@@ -507,9 +521,17 @@ def generate_diagram(yaml_path: Path, out_dir: Path, icons_dir: Path):
     hv_count = len([n for n in bottom_nodes if n["role"] == "hypervisor"])
     st_count = len([n for n in bottom_nodes if n["role"] == "storage"])
     bot_span = 220 + (max(hv_count, 1) * 120) + (st_count * 200)
-    max_cols = max(len(top_nodes), 5)
     box_x = 140
-    box_w = max(840, max_cols * col_step + 140, bot_span + 60)
+    network_label_right = box_x + 25 + 65 + 140
+    first_vm_x = network_label_right - 42 + 10
+    vm_count = sum(1 for n in top_nodes if n["role"] != "gateway")
+    top_row_width = (
+        first_vm_x - box_x + (vm_count - 1) * col_step + 84 + 30
+        if vm_count
+        else 0
+    )
+    max_cols = max(len(top_nodes), 5)
+    box_w = max(840, max_cols * col_step + 140, top_row_width, bot_span + 60)
     box_y = 30
 
     bus_x1 = box_x + 25
@@ -559,8 +581,9 @@ def generate_diagram(yaml_path: Path, out_dir: Path, icons_dir: Path):
     top_y = 95
     gateway_right_x = None
     rdp_target_left_x = None
+    vm_idx = 0
 
-    for idx, node in enumerate(top_nodes):
+    for node in top_nodes:
         if node["role"] == "gateway":
             cx = box_x + 35
             b.add_icon("laptop", 22, top_y + 42, 84, 55, "LAPTOP")
@@ -580,10 +603,11 @@ def generate_diagram(yaml_path: Path, out_dir: Path, icons_dir: Path):
             drop_x = cx + (r_size // 2)
             target_lan = lans[0]
             b.add_line(drop_x, top_y + 26 + r_size, drop_x, target_lan["y"], target_lan["color"], 3.5)
-            b.add_text(octet(node["ip"]), drop_x + 2, top_y + 26 + r_size + 2, 36, 20, bold=True, size=12, align="left")
+            b.add_text(ip_suffix(node["ip"], lan1_prefix_length), drop_x + 2, top_y + 26 + r_size + 2, 56, 20, bold=True, size=12, align="left")
             gateway_right_x = cx + r_size
         else:
-            cx = box_x + 70 + (idx * col_step)
+            cx = first_vm_x + (vm_idx * col_step)
+            vm_idx += 1
             mid_x, _, card_bot = b.draw_vm_card(
                 node["name"],
                 cx,
@@ -599,7 +623,7 @@ def generate_diagram(yaml_path: Path, out_dir: Path, icons_dir: Path):
                 dx = int(mid_x + offset)
                 b.add_line(dx, card_bot, dx, lan_obj["y"], lan_obj["color"], 3.5)
                 if l_idx_pos == 0:
-                    b.add_text(octet(node["ip"]), dx + 2, card_bot + 2, 36, 20, bold=True, size=12, align="left")
+                    b.add_text(ip_suffix(node["ip"], lan1_prefix_length), dx + 2, card_bot + 2, 56, 20, bold=True, size=12, align="left")
 
             if rdp_target_ip and node["ip"] == rdp_target_ip:
                 rdp_target_left_x = cx
@@ -636,7 +660,7 @@ def generate_diagram(yaml_path: Path, out_dir: Path, icons_dir: Path):
             dx = int(mid_x + offset)
             b.add_line(dx, lan_obj["y"], dx, top_edge, lan_obj["color"], 3.5)
             if pos == 0:
-                b.add_text(octet(node["ip"]), dx - 36, top_edge - 24, 34, 20, bold=True, size=12, align="right")
+                b.add_text(ip_suffix(node["ip"], lan1_prefix_length), dx - 56, top_edge - 24, 56, 20, bold=True, size=12, align="right")
 
     st_start_x = hv_start_x + max(len(hv_nodes), 1) * 120 + 40
     for idx, node in enumerate(st_nodes):
@@ -656,7 +680,7 @@ def generate_diagram(yaml_path: Path, out_dir: Path, icons_dir: Path):
             dx = cx + 55 + (pos * 35)
             b.add_line(dx, lan_obj["y"], dx, top_edge, lan_obj["color"], 3.5)
             if pos == 0:
-                b.add_text(octet(node["ip"]), dx - 36, top_edge - 24, 34, 20, bold=True, size=12, align="right")
+                b.add_text(ip_suffix(node["ip"], lan1_prefix_length), dx - 56, top_edge - 24, 56, 20, bold=True, size=12, align="right")
 
     out_file = out_dir / f"{lab_name}.drawio"
     out_file.write_text(b.to_xml_string(), encoding="utf-8")
