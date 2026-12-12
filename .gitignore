@@ -38,3 +38,4 @@ roles/build_from_iso_windows/files/Windows7eval/*
 
 
 
+library/__pycache__/vmware_deploy_ovf.cpython-311.pyc
