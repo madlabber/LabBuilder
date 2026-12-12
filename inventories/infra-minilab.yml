@@ -8,7 +8,6 @@ all:
     lab_wan_portgroup: "VM Network"
     lab_lan1_portgroup: "VM Network"
     lab_lan1_netmask_cidr: "24"
-    lab_lan1_netmask: "255.255.255.0"
     lab_lan1_gateway: "192.168.8.1"
     lab_lan1_dns_ip: "192.168.8.21"
     lab_domain_name: "minilab.madlabber.com"

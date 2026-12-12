@@ -4,6 +4,8 @@
 - name: Map the lab networks on Proxmox
   hosts: all
   gather_facts: false
+  vars:
+    lab_lan1_netmask: "{{ ('0.0.0.0/' ~ lab_lan1_netmask_cidr) | ansible.utils.ipaddr('netmask') }}"
   vars_files:
     - defaults/main.yml
     - "{{ lookup('ansible.builtin.first_found', [secrets, 'vars/' ~ (secrets | basename)], errors='ignore') }}"
@@ -42,6 +44,8 @@
 - name: Build pfSense VMs
   hosts: pfsense
   gather_facts: false
+  vars:
+    lab_lan1_netmask: "{{ ('0.0.0.0/' ~ lab_lan1_netmask_cidr) | ansible.utils.ipaddr('netmask') }}"
   vars_files:
     - defaults/main.yml
     - "{{ lookup('ansible.builtin.first_found', [secrets, 'vars/' ~ (secrets | basename)], errors='ignore') }}"
@@ -64,6 +68,8 @@
 - name: Build DC
   hosts: dc
   gather_facts: false
+  vars:
+    lab_lan1_netmask: "{{ ('0.0.0.0/' ~ lab_lan1_netmask_cidr) | ansible.utils.ipaddr('netmask') }}"
   vars_files:
     - defaults/main.yml
     - "{{ lookup('ansible.builtin.first_found', [secrets, 'vars/' ~ (secrets | basename)], errors='ignore') }}"
@@ -90,6 +96,8 @@
 - name: Configure DNS
   hosts: all
   gather_facts: false
+  vars:
+    lab_lan1_netmask: "{{ ('0.0.0.0/' ~ lab_lan1_netmask_cidr) | ansible.utils.ipaddr('netmask') }}"
   vars_files:
     - defaults/main.yml
     - "{{ lookup('ansible.builtin.first_found', [secrets, 'vars/' ~ (secrets | basename)], errors='ignore') }}"
@@ -106,6 +114,8 @@
 - name: Build Nutanix CE nodes
   hosts: nutanix
   gather_facts: false
+  vars:
+    lab_lan1_netmask: "{{ ('0.0.0.0/' ~ lab_lan1_netmask_cidr) | ansible.utils.ipaddr('netmask') }}"
   vars_files:
     - defaults/main.yml
     - "{{ lookup('ansible.builtin.first_found', [secrets, 'vars/' ~ (secrets | basename)], errors='ignore') }}"
@@ -124,6 +134,8 @@
 - name: Create Nutanix CE cluster
   hosts: nutanix
   gather_facts: false
+  vars:
+    lab_lan1_netmask: "{{ ('0.0.0.0/' ~ lab_lan1_netmask_cidr) | ansible.utils.ipaddr('netmask') }}"
   vars_files:
     - defaults/main.yml
     - "{{ lookup('ansible.builtin.first_found', [secrets, 'vars/' ~ (secrets | basename)], errors='ignore') }}"
@@ -148,6 +160,8 @@
 - name: Build Windows Servers
   hosts: winservers
   gather_facts: false
+  vars:
+    lab_lan1_netmask: "{{ ('0.0.0.0/' ~ lab_lan1_netmask_cidr) | ansible.utils.ipaddr('netmask') }}"
   vars_files:
     - defaults/main.yml
     - "{{ lookup('ansible.builtin.first_found', [secrets, 'vars/' ~ (secrets | basename)], errors='ignore') }}"
@@ -171,6 +185,8 @@
 - name: Build vCenter
   hosts: vcenter
   gather_facts: false
+  vars:
+    lab_lan1_netmask: "{{ ('0.0.0.0/' ~ lab_lan1_netmask_cidr) | ansible.utils.ipaddr('netmask') }}"
   vars_files:
     - defaults/main.yml
     - "{{ lookup('ansible.builtin.first_found', [secrets, 'vars/' ~ (secrets | basename)], errors='ignore') }}"
@@ -197,6 +213,8 @@
 - name: Build Nested ESX from ISO
   hosts: esx
   gather_facts: false
+  vars:
+    lab_lan1_netmask: "{{ ('0.0.0.0/' ~ lab_lan1_netmask_cidr) | ansible.utils.ipaddr('netmask') }}"
   vars_files:
     - defaults/main.yml
     - "{{ lookup('ansible.builtin.first_found', [secrets, 'vars/' ~ (secrets | basename)], errors='ignore') }}"
@@ -224,6 +242,8 @@
 - name: Build HPE VM Essentials hosts
   hosts: hvm
   gather_facts: false
+  vars:
+    lab_lan1_netmask: "{{ ('0.0.0.0/' ~ lab_lan1_netmask_cidr) | ansible.utils.ipaddr('netmask') }}"
   vars_files:
     - defaults/main.yml
     - "{{ lookup('ansible.builtin.first_found', [secrets, 'vars/' ~ (secrets | basename)], errors='ignore') }}"
@@ -247,6 +267,8 @@
 - name: Build Nested ESXi from OVA
   hosts: nestedesx
   gather_facts: false
+  vars:
+    lab_lan1_netmask: "{{ ('0.0.0.0/' ~ lab_lan1_netmask_cidr) | ansible.utils.ipaddr('netmask') }}"
   vars_files:
     - defaults/main.yml
     - "{{ lookup('ansible.builtin.first_found', [secrets, 'vars/' ~ (secrets | basename)], errors='ignore') }}"
@@ -273,6 +295,8 @@
 - name: Build Centos VMs
   hosts: centos
   gather_facts: false
+  vars:
+    lab_lan1_netmask: "{{ ('0.0.0.0/' ~ lab_lan1_netmask_cidr) | ansible.utils.ipaddr('netmask') }}"
   vars_files:
     - defaults/main.yml
     - "{{ lookup('ansible.builtin.first_found', [secrets, 'vars/' ~ (secrets | basename)], errors='ignore') }}"
@@ -298,6 +322,8 @@
 - name: Build Ubuntu VMs
   hosts: ubuntu
   gather_facts: false
+  vars:
+    lab_lan1_netmask: "{{ ('0.0.0.0/' ~ lab_lan1_netmask_cidr) | ansible.utils.ipaddr('netmask') }}"
   vars_files:
     - defaults/main.yml
     - "{{ lookup('ansible.builtin.first_found', [secrets, 'vars/' ~ (secrets | basename)], errors='ignore') }}"
@@ -322,6 +348,8 @@
 - name: Build Proxmox VMs
   hosts: proxmox
   gather_facts: false
+  vars:
+    lab_lan1_netmask: "{{ ('0.0.0.0/' ~ lab_lan1_netmask_cidr) | ansible.utils.ipaddr('netmask') }}"
   vars_files:
     - defaults/main.yml
     - "{{ lookup('ansible.builtin.first_found', [secrets, 'vars/' ~ (secrets | basename)], errors='ignore') }}"
@@ -345,6 +373,8 @@
 - name: Build XCP-NG VMs
   hosts: xcpng
   gather_facts: false
+  vars:
+    lab_lan1_netmask: "{{ ('0.0.0.0/' ~ lab_lan1_netmask_cidr) | ansible.utils.ipaddr('netmask') }}"
   vars_files:
     - defaults/main.yml
     - "{{ lookup('ansible.builtin.first_found', [secrets, 'vars/' ~ (secrets | basename)], errors='ignore') }}"
@@ -369,6 +399,8 @@
   hosts: vsims
   #strategy: free # this strategy isn't working on PVE
   gather_facts: false
+  vars:
+    lab_lan1_netmask: "{{ ('0.0.0.0/' ~ lab_lan1_netmask_cidr) | ansible.utils.ipaddr('netmask') }}"
   vars_files:
     - defaults/main.yml
     - "{{ lookup('ansible.builtin.first_found', [secrets, 'vars/' ~ (secrets | basename)], errors='ignore') }}"
@@ -405,6 +437,8 @@
   hosts: vsims
   #strategy: free # this strategy isn't working on PVE
   gather_facts: false
+  vars:
+    lab_lan1_netmask: "{{ ('0.0.0.0/' ~ lab_lan1_netmask_cidr) | ansible.utils.ipaddr('netmask') }}"
   vars_files:
     - defaults/main.yml
     - "{{ lookup('ansible.builtin.first_found', [secrets, 'vars/' ~ (secrets | basename)], errors='ignore') }}"
@@ -438,6 +472,8 @@
 - name: Build ONTAP Select eval cluster
   hosts: ontapselecteval
   gather_facts: false
+  vars:
+    lab_lan1_netmask: "{{ ('0.0.0.0/' ~ lab_lan1_netmask_cidr) | ansible.utils.ipaddr('netmask') }}"
   vars_files:
     - defaults/main.yml
     - "{{ lookup('ansible.builtin.first_found', [secrets, 'vars/' ~ (secrets | basename)], errors='ignore') }}"
@@ -468,6 +504,8 @@
         grid_network_ip:       "{{ip_address}}"
         grid_network_mask:     "{{lab_lan1_netmask}}"
         grid_network_gateway:  "{{lab_lan1_gateway}}"
+  vars:
+    lab_lan1_netmask: "{{ ('0.0.0.0/' ~ lab_lan1_netmask_cidr) | ansible.utils.ipaddr('netmask') }}"
   vars_files:
     - defaults/main.yml
     - "{{ lookup('ansible.builtin.first_found', [secrets, 'vars/' ~ (secrets | basename)], errors='ignore') }}"
@@ -476,6 +514,8 @@
 - name: Build AIQUM from OVA
   hosts: aiqum
   gather_facts: false
+  vars:
+    lab_lan1_netmask: "{{ ('0.0.0.0/' ~ lab_lan1_netmask_cidr) | ansible.utils.ipaddr('netmask') }}"
   vars_files:
     - defaults/main.yml
     - "{{ lookup('ansible.builtin.first_found', [secrets, 'vars/' ~ (secrets | basename)], errors='ignore') }}"
@@ -509,6 +549,7 @@
   gather_facts: false
   vars:
     aiqum_zip: "{{ install_file if install_file is abs else playbook_dir ~ '/' ~ install_file }}"
+    lab_lan1_netmask: "{{ ('0.0.0.0/' ~ lab_lan1_netmask_cidr) | ansible.utils.ipaddr('netmask') }}"
   vars_files:
     - defaults/main.yml
     - "{{ lookup('ansible.builtin.first_found', [secrets, 'vars/' ~ (secrets | basename)], errors='ignore') }}"
@@ -567,6 +608,7 @@
     - include_role:
         name: configure_aiqum
       vars:
+        lab_lan1_netmask: "{{ ('0.0.0.0/' ~ lab_lan1_netmask_cidr) | ansible.utils.ipaddr('netmask') }}"
         # every simulator with a cluster management address (one per cluster; an HA partner
         # has none), unless it sets cluster_setup: false
         aiqum_clusters: >-
@@ -584,6 +626,8 @@
 - name: Deploy OVF files
   hosts: ovf
   gather_facts: false
+  vars:
+    lab_lan1_netmask: "{{ ('0.0.0.0/' ~ lab_lan1_netmask_cidr) | ansible.utils.ipaddr('netmask') }}"
   vars_files:
     - defaults/main.yml
     - "{{ lookup('ansible.builtin.first_found', [secrets, 'vars/' ~ (secrets | basename)], errors='ignore') }}"
@@ -607,6 +651,8 @@
 - name: Configure HPE VM Essentials
   hosts: hpevme
   gather_facts: false
+  vars:
+    lab_lan1_netmask: "{{ ('0.0.0.0/' ~ lab_lan1_netmask_cidr) | ansible.utils.ipaddr('netmask') }}"
   vars_files:
     - defaults/main.yml
     - "{{ lookup('ansible.builtin.first_found', [secrets, 'vars/' ~ (secrets | basename)], errors='ignore') }}"
@@ -622,6 +668,8 @@
 - name: Configure the lab runner
   hosts: all
   gather_facts: false
+  vars:
+    lab_lan1_netmask: "{{ ('0.0.0.0/' ~ lab_lan1_netmask_cidr) | ansible.utils.ipaddr('netmask') }}"
   vars_files:
     - defaults/main.yml
     - "{{ lookup('ansible.builtin.first_found', [secrets, 'vars/' ~ (secrets | basename)], errors='ignore') }}"
@@ -639,6 +687,8 @@
 - name: Configure ONTAP
   hosts: ontap_clusters
   gather_facts: false
+  vars:
+    lab_lan1_netmask: "{{ ('0.0.0.0/' ~ lab_lan1_netmask_cidr) | ansible.utils.ipaddr('netmask') }}"
   vars_files:
     - defaults/main.yml
     - "{{ lookup('ansible.builtin.first_found', [secrets, 'vars/' ~ (secrets | basename)], errors='ignore') }}"
@@ -653,6 +703,8 @@
 - name: Configure Proxmox
   hosts: proxmox
   gather_facts: false
+  vars:
+    lab_lan1_netmask: "{{ ('0.0.0.0/' ~ lab_lan1_netmask_cidr) | ansible.utils.ipaddr('netmask') }}"
   vars_files:
     - defaults/main.yml
     - "{{ lookup('ansible.builtin.first_found', [secrets, 'vars/' ~ (secrets | basename)], errors='ignore') }}"
@@ -669,6 +721,8 @@
 - name: Configure StorageGRID
   hosts: storagegrid
   gather_facts: false
+  vars:
+    lab_lan1_netmask: "{{ ('0.0.0.0/' ~ lab_lan1_netmask_cidr) | ansible.utils.ipaddr('netmask') }}"
   vars_files:
     - defaults/main.yml
     - "{{ lookup('ansible.builtin.first_found', [secrets, 'vars/' ~ (secrets | basename)], errors='ignore') }}"
@@ -686,6 +740,8 @@
 - name: Configure ESX
   hosts: esx:nestedesx
   gather_facts: false
+  vars:
+    lab_lan1_netmask: "{{ ('0.0.0.0/' ~ lab_lan1_netmask_cidr) | ansible.utils.ipaddr('netmask') }}"
   vars_files:
     - defaults/main.yml
     - "{{ lookup('ansible.builtin.first_found', [secrets, 'vars/' ~ (secrets | basename)], errors='ignore') }}"
@@ -703,6 +759,8 @@
 - name: Configure vSphere
   hosts: vcenter
   gather_facts: false
+  vars:
+    lab_lan1_netmask: "{{ ('0.0.0.0/' ~ lab_lan1_netmask_cidr) | ansible.utils.ipaddr('netmask') }}"
   vars_files:
     - defaults/main.yml
     - "{{ lookup('ansible.builtin.first_found', [secrets, 'vars/' ~ (secrets | basename)], errors='ignore') }}"
@@ -720,6 +778,8 @@
 - name: Stage 2 inside the pod
   hosts: stage2
   gather_facts: false
+  vars:
+    lab_lan1_netmask: "{{ ('0.0.0.0/' ~ lab_lan1_netmask_cidr) | ansible.utils.ipaddr('netmask') }}"
   vars_files:
     - defaults/main.yml
     - "{{ lookup('ansible.builtin.first_found', [secrets, 'vars/' ~ (secrets | basename)], errors='ignore') }}"

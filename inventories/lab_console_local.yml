@@ -6,7 +6,6 @@
 # The gateway forwards only RDP (<wan>:3389) to the desktop (Chrome, PuTTY sessions for every lab
 # host). From there, https://console/ is the NetApp Console.
 all:
-  hosts:
   vars:
     lab_name: "{{ (ansible_inventory_sources[0] | basename | splitext)[0] }}"
     lab_prefix: "{{ lab_name }}_"
@@ -14,48 +13,63 @@ all:
     lab_vm_datastore: "{{ lab_name }}"
     lab_wan_portgroup: "{{ vm_network }}"
     lab_lan1_portgroup: "{{ lab_name }}_net1"
-    lab_lan2_portgroup: "{{ lab_name }}_net2"
     lab_lan1_netmask_cidr: "24"
-    lab_lan1_netmask: "255.255.255.0"
     lab_lan1_gateway: "192.168.0.1"
     lab_lan1_dns_ip: "192.168.0.21"
+    lab_lan1_network: "{{ ((lab_lan1_gateway ~ '/' ~ lab_lan1_netmask_cidr) | ansible.utils.ipaddr('network')) ~ '/' ~ lab_lan1_netmask_cidr }}"
+    lab_lan2_portgroup: "{{ lab_name }}_net2"
+    lab_lan2_netmask_cidr: "24"
+    lab_lan2_netmask: "{{ ('0.0.0.0/' ~ lab_lan2_netmask_cidr) | ansible.utils.ipaddr('netmask') }}"
+    lab_lan2_gateway: "192.168.10.1"
+    lab_lan2_network: "{{ ((lab_lan2_gateway ~ '/' ~ lab_lan2_netmask_cidr) | ansible.utils.ipaddr('network')) ~ '/' ~ lab_lan2_netmask_cidr }}"
     lab_domain_name:   "lab.test"
     lab_domain_controller: "dc01"
     lab_runner_hostname: "linux1"   # the lab runner (roles/configure_runner): the gateway forwards SSH to it
+
+  hosts:
+    gateway: { ip_address: 192.168.0.1  }
+    dc01:    { ip_address: 192.168.0.21 }
+    desktop: { ip_address: 192.168.0.20 } 
+    linux1:  { ip_address: 192.168.0.22 }
+    console: { ip_address: 192.168.0.28 }
+    cluster1:    { ip_address: 192.168.0.110 }
+    cluster1-01: { ip_address: 192.168.0.111 }
+    cluster1-02: { ip_address: 192.168.0.112 }
+    cluster2:    { ip_address: 192.168.0.120 }
+    cluster2-01: { ip_address: 192.168.0.121 }
+    cluster2-02: { ip_address: 192.168.0.122 }
+
   children:
     pfsense:
       hosts:
         gateway:
-          ip_address:   192.168.0.1
-          rdp_jumphost: 192.168.0.20
+          rdp_jumphost: "{{ hostvars['desktop']['ip_address'] }}"
           interfaces:
             wan:  "{{lab_wan_portgroup}}"
             lan:  "{{lab_lan1_portgroup}}"
             opt1: "{{lab_lan2_portgroup}}"
           lan:
-            address:      192.168.0.1
-            netmask_cidr: 24
+            address:      "{{ ip_address}}"
+            netmask_cidr: "{{ lab_lan1_netmask_cidr}}"
             domain:       "{{lab_domain_name}}"
-            dns_server:   192.168.0.21
-            dhcp_start:   192.168.0.150
-            dhcp_end:     192.168.0.200
+            dns_server:   "{{ lab_lan1_netmask_cidr}}"
+            dhcp_start: "{{ lab_lan1_network | ansible.utils.ipaddr('150') | ansible.utils.ipaddr('address') }}"
+            dhcp_end: "{{ lab_lan1_network | ansible.utils.ipaddr('199') | ansible.utils.ipaddr('address') }}"
           opt1:
-            address:      192.168.10.1
-            netmask_cidr: 24
-            dhcp_start:   192.168.10.100
-            dhcp_end:     192.168.10.200
+            address:      "{{ lab_lan2_gateway }}"
+            netmask_cidr: "{{ lab_lan2_netmask_cidr}}"
+            dhcp_start: "{{ lab_lan2_network | ansible.utils.ipaddr('150') | ansible.utils.ipaddr('address') }}"
+            dhcp_end: "{{ lab_lan2_network | ansible.utils.ipaddr('199') | ansible.utils.ipaddr('address') }}"
 
     dc:
       hosts:
         dc01:
           version: "Server2022eval"
-          ip_address: 192.168.0.21
 
     winservers:
       hosts:
         desktop:
           version: "Server2022eval"
-          ip_address: 192.168.0.20
           join_domain: true
           vm_memory_mb: 4096
           vm_num_cpus: 2
@@ -75,12 +89,9 @@ all:
             # imports now and again each time any user signs in
             - |
               $sessions = [ordered]@{
-                'esx01'     = '192.168.0.51'
-                'vc01'      = '192.168.0.50'
-                'ontap9'    = '192.168.0.90'
-                'ontap9-01' = '192.168.0.91'
-                'ontap9-02' = '192.168.0.92'
-                'ansible'   = '192.168.0.22'
+                'cluster1'  = '192.168.0.110'
+                'cluster2'  = '192.168.0.120'
+                'linux1 '   = '192.168.0.22'
                 'console'   = '192.168.0.28'
               }
               $reg = "Windows Registry Editor Version 5.00`r`n"
@@ -134,7 +145,6 @@ all:
     centos:
       hosts:
         linux1:
-          ip_address: 192.168.0.22
           distro: "alma"
           version: "9"
           install_xrdp: true
@@ -149,17 +159,17 @@ all:
     ovf:
       hosts:
         console:
-          ip_address: 192.168.0.28
           ovf_file: files/netapp-console-local-release-5.1.0.ova
           ovf_deployment_option: small
           ovf_networks:
             nat: "{{ lab_lan1_portgroup }}"
           ovf_properties:
-            bxpplatform.hostName: console
-            bxpplatform.ipAddress: 192.168.0.28
+            bxpplatform.hostName: "{{ inventory_hostname }}"
+            bxpplatform.ipAddress: "{{ ip_address }}"
             bxpplatform.netMask: "{{ lab_lan1_netmask }}"
             bxpplatform.gateway: "{{ lab_lan1_gateway }}"
             bxpplatform.primaryDNS: "{{ lab_lan1_dns_ip }}"
             bxpplatform.searchDomains: "{{ lab_domain_name }}"
             bxpplatform.vappliance.ntp.servers: "{{ lab_lan1_dns_ip }}"
             bxpplatform.maint.passwd: "{{ lab_password }}"
+

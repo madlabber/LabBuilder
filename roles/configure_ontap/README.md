@@ -54,7 +54,7 @@ Each SVM:
 | `dns_domains`, `dns_servers` | `lab_domain_name`, `lab_lan1_dns_ip` | |
 | `nfs` | `{ v3: true, v4: true, v41: true }` | the NFS service is started when `nfs` is an allowed protocol |
 | `cifs` | see SMB below | the CIFS server, created when `cifs` is an allowed protocol: `name`, `domain`, `username`, `password`, `ou` |
-| `lifs` | none | `name`, `address`, and optionally `netmask` (`lab_lan1_netmask`), `home_node` (the first node), `home_port` (`e0d`), `service_policy` (`default-data-files`) |
+| `lifs` | none | `name`, `address`, and optionally `netmask` (`lab_lan1_netmask_cidr`), `home_node` (the first node), `home_port` (`e0d`), `service_policy` (`default-data-files`) |
 | `export_policies` | one rule on `default` | `name` and `rules`: `rule_index`, `client_match`, `ro_rule`, `rw_rule`, `super_user_security`, `protocol`. Omitted, the `default` policy gets one rule that lets the lab LAN (`lab_lan1_gateway`'s /24) read and write |
 | `volumes` | none | `name`, and optionally `size` (100), `size_unit` (`gb`), `aggregate` (the first data aggregate), `junction_path` (`/<name>`), `export_policy` (`default`), `space_guarantee` (`none`), `snapshot_policy` (`default`), `unix_permissions`, `security_style` (`ntfs` on an SVM that allows `cifs` and not `nfs`; otherwise ONTAP's choice) |
 | `shares` | none | SMB shares: `name`, and optionally `path` (`/<name>`), `comment`, `continuously_available`, `unix_symlink` (`local`, `widelink` or `disable`) |

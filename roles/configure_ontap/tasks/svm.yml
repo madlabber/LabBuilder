@@ -23,7 +23,7 @@
     vserver: "{{ svm.name }}"
     interface_name: "{{ item.name }}"
     address: "{{ item.address }}"
-    netmask: "{{ item.netmask | default(lab_lan1_netmask) }}"
+    netmask: "{{ item.netmask | default(('0.0.0.0/' ~ lab_lan1_netmask_cidr) | ansible.utils.ipaddr('netmask')) }}"
     home_node: "{{ item.home_node | default(ontapcfg_nodes[0]) }}"
     home_port: "{{ item.home_port | default(configure_ontap_home_port) }}"
     service_policy: "{{ item.service_policy | default('default-data-files') }}"

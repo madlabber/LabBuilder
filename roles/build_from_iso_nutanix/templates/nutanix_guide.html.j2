@@ -63,7 +63,7 @@
   <tr><td>Prism (cluster virtual IP)</td><td><code>https://{{ prism }}:9440</code></td></tr>
   <tr><td>Redundancy factor</td><td>RF{{ rf }}{% if rf == 1 %} (one copy of the data: no protection against a node or disk failure){% else %} (two copies of all data, on different nodes){% endif %}</td></tr>
   <tr><td>Hypervisor</td><td>AHV (el8.nutanix.20230302)</td></tr>
-  <tr><td>Lab network</td><td>{{ (lab_lan1_gateway.split('.'))[:3] | join('.') }}.0 / {{ lab_lan1_netmask }}, gateway {{ lab_lan1_gateway }}</td></tr>
+  <tr><td>Lab network</td><td>{{ (lab_lan1_gateway.split('.'))[:3] | join('.') }}.0 / {{ lab_lan1_netmask_cidr }}, gateway {{ lab_lan1_gateway }}</td></tr>
   <tr><td>DNS / NTP</td><td>{{ nutanix_dns_servers or lab_lan1_dns_ip }} (domain controller, {{ lab_domain_name }}) / {{ nutanix_ntp_servers or lab_lan1_gateway }} (lab gateway)</td></tr>
 </table>
 
