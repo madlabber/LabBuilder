@@ -1,0 +1,159 @@
+---
+# make check <blueprint>: is everything this build needs there? The ISOs, OVAs and other files, and
+# on vCenter or a standalone ESXi host the cluster, hosts, datastores and networks. It changes
+# nothing, lists what it found, and fails if something is missing.
+#
+# Each role lists its files in tasks/check.yml, as check_files entries:
+#   name:      the file, as reported
+#   paths:     where the build looks for it; one of them is enough
+#   datastore: its name on iso_datastore, if a copy there is enough
+#   url:       where the build downloads it when it's nowhere else
+#   made:      true for a file the build itself makes
+#   optional:  true if the build goes on without it
+# It sits next to main.yml because roles and blueprints look for files/ next to the playbook.
+- name: Check what the blueprint needs
+  hosts: all
+  gather_facts: false
+  vars:
+    # The roles main.yml runs for each group
+    check_roles:
+      pfsense: [build_from_iso_pfsense]
+      dc: [build_from_iso_windows]
+      winservers: [build_from_iso_windows]
+      nutanix: [build_from_iso_nutanix]
+      vcenter: [deploy_ovf_vcenter]
+      esx: [build_from_iso_esx, configure_esx]
+      hvm: [build_from_iso_hvm]
+      nestedesx: [deploy_ovf_esxi, configure_esx]
+      centos: [build_from_iso_centos]
+      ubuntu: [build_from_iso_ubuntu]
+      proxmox: [build_from_iso_proxmox]
+      xcpng: [build_from_iso_xcpng]
+      vsims: [deploy_ovf_vsim]
+      ontapselecteval: [deploy_ovf_ontapselecteval]
+      storagegrid: [deploy_ovf_storagegrid, configure_storagegrid]
+      aiqum: [deploy_ovf_aiqum, configure_aiqum]
+      ovf: [deploy_ovf_generic]
+      stage2: [stage2]
+  vars_files:
+    - defaults/main.yml
+    - "{{ lookup('ansible.builtin.first_found', [secrets, 'vars/' ~ (secrets | basename)], errors='ignore') }}"
+    - "{{ lookup('ansible.builtin.first_found', [mainvars, 'vars/' ~ (mainvars | basename)], errors='ignore') }}"
+  tasks:
+    - name: List the files each host needs
+      block:
+        - name: List the role's files
+          ansible.builtin.include_role:
+            name: "{{ check_role }}"
+            tasks_from: check.yml
+          loop: "{{ check_roles | dict2items | selectattr('key', 'in', group_names) | map(attribute='value') | flatten }}"
+          loop_control:
+            loop_var: check_role
+
+        # The Windows, CentOS and Ubuntu roles put extra_files on the VM's config ISO
+        - name: List the blueprint's extra files
+          ansible.builtin.set_fact:
+            check_files: "{{ check_files | default([]) + [{'name': item | basename, 'paths': [item], 'optional': true}] }}"
+          loop: "{{ extra_files | default([], true) }}"
+      rescue:
+        # A version the role doesn't know, a variable that isn't set
+        - name: Keep the error for the report
+          ansible.builtin.set_fact:
+            check_error: "{{ inventory_hostname }}: its files can't be listed: {{ (ansible_failed_result.msg | string).split(': ') | last }}"
+
+    - name: Check once for the whole blueprint
+      run_once: true
+      delegate_to: localhost
+      block:
+        - name: Put the hosts' files together
+          ansible.builtin.set_fact:
+            check_all: "{{ ansible_play_hosts_all | map('extract', hostvars, 'check_files') | select('defined') | flatten | unique }}"
+            check_problems: "{{ ansible_play_hosts_all | map('extract', hostvars, 'check_error') | select('defined') | list }}"
+            check_notes: []
+            check_on_datastore: []
+
+        - name: Look for the files here
+          ansible.builtin.stat:
+            path: "{{ item }}"
+            get_checksum: false
+            get_mime: false
+            get_attributes: false
+          loop: "{{ check_all | map(attribute='paths') | flatten | unique }}"
+          register: check_stat
+
+        - name: Keep the files that were found
+          ansible.builtin.set_fact:
+            check_here: >-
+              {{ check_stat.results | selectattr('stat.exists') | map(attribute='item')
+                 + check_all | selectattr('made', 'defined') | map(attribute='paths') | flatten }}
+
+        - name: Check vCenter or the ESXi host
+          ansible.builtin.include_tasks: tasks/vmw/check.yml
+          when: pve_address | default('', true) == ''
+
+        - name: Note what isn't checked on Proxmox
+          ansible.builtin.set_fact:
+            check_notes: "{{ check_notes + ['Proxmox: its storage, networks and the ISOs already on it are not checked'] }}"
+          when: pve_address | default('', true) != ''
+
+        - name: Find what is in neither place
+          ansible.builtin.set_fact:
+            check_absent: >-
+              {%- set absent = [] -%}
+              {%- for f in check_all if not f.paths | intersect(check_here)
+                  and f.datastore | default('') not in check_on_datastore -%}
+              {%- set _ = absent.append(f) -%}
+              {%- endfor -%}
+              {{ absent }}
+
+        # A download page that wants a login answers with a web page instead of the file
+        - name: Try the download links of the files that aren't there
+          ansible.builtin.uri:
+            url: "{{ item }}"
+            method: HEAD
+            timeout: 20
+          loop: "{{ check_absent | map(attribute='url', default='') | select | unique }}"
+          register: check_url
+          failed_when: false
+
+        - name: Write the report
+          ansible.builtin.set_fact:
+            check_report: >-
+              {%- set report = [] -%}
+              {%- for f in check_all -%}
+              {%- set hosts = [] -%}
+              {%- for h in ansible_play_hosts_all if f in hostvars[h].check_files | default([]) -%}
+              {%- set _ = hosts.append(h) -%}
+              {%- endfor -%}
+              {%- set file = f.name ~ ' (' ~ hosts | join(', ') ~ ')' -%}
+              {%- if f.made | default(false) -%}
+              {%- elif f not in check_absent -%}
+              {%- set _ = report.append('ok: ' ~ file) -%}
+              {%- elif f.url | default('') in check_links -%}
+              {%- set _ = report.append('ok: ' ~ file ~ ': the build downloads it') -%}
+              {%- elif f.optional | default(false) -%}
+              {%- set _ = report.append('note: ' ~ file ~ ': not found at ' ~ f.paths | join(' or ') ~ '; the build goes on without it') -%}
+              {%- else -%}
+              {%- set _ = report.append('PROBLEM: ' ~ file ~ ': not found'
+                  ~ (' at ' ~ f.paths | join(' or ') if f.paths else '')
+                  ~ (', and no file at ' ~ f.url if f.url | default('') else '')) -%}
+              {%- endif -%}
+              {%- endfor -%}
+              {{ (report + check_notes | map('regex_replace', '^', 'note: ') | list
+                  + check_problems | map('regex_replace', '^', 'PROBLEM: ') | list) | unique | sort }}
+          vars:
+            check_links: >-
+              {{ check_url.results | selectattr('status', 'eq', 200) | map(attribute='item')
+                 | difference(check_url.results | selectattr('content_type', 'defined')
+                              | selectattr('content_type', 'match', 'text/html') | map(attribute='item')) }}
+
+        - name: Report
+          ansible.builtin.debug:
+            msg: "{{ check_report }}"
+
+        - name: Stop if something is missing
+          ansible.builtin.fail:
+            msg: "{{ check_count }} problem{{ 's' if check_count | int > 1 else '' }} to fix before the build, listed above"
+          when: check_count | int > 0
+          vars:
+            check_count: "{{ check_report | select('match', 'PROBLEM') | length }}"

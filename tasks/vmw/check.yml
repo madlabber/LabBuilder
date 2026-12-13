@@ -1,0 +1,132 @@
+---
+# make check: the vCenter, or standalone ESXi host, the lab is built on (check.yml). Reads only.
+# Adds to check_problems and check_notes, and lists the files found on iso_datastore in
+# check_on_datastore.
+- name: Check vCenter or the ESXi host
+  vars:
+    check_vc: "{{ vcenter_address | default('', true) != '' }}"
+    check_address: "{{ vcenter_address if check_vc else esxi_address }}"
+    check_datacenter: "{{ vcenter_datacenter if check_vc else 'ha-datacenter' }}"
+    check_cluster: "{{ vcenter_cluster | default('', true) if check_vc else '' }}"
+  module_defaults:
+    group/community.vmware.vmware:
+      hostname: "{{ check_address }}"
+      username: "{{ vcenter_username if check_vc else esxi_username }}"
+      password: "{{ vcenter_password if check_vc else esxi_password }}"
+      validate_certs: false
+  block:
+    - name: Wait for an answer ({{ check_address }}:443)
+      ansible.builtin.wait_for:
+        host: "{{ check_address }}"
+        port: 443
+        timeout: 10
+      register: check_port
+      failed_when: false
+
+    - name: Log in and list the datacenters
+      community.vmware.vmware_datacenter_info:
+      register: check_dc
+      failed_when: false
+      when: check_port.state is defined
+
+    - name: Report vCenter or the host
+      ansible.builtin.set_fact:
+        check_problems: >-
+          {{ check_problems + [
+               check_address ~ ' does not answer on port 443, so its cluster, hosts, datastores and networks were not checked'
+               if check_port.state is not defined else
+               check_address ~ ': ' ~ check_dc.msg | default('login failed')
+               if check_dc.datacenter_info is not defined else
+               'datacenter ' ~ check_datacenter ~ ': not on ' ~ check_address] }}
+      when: check_datacenter not in check_dc.datacenter_info | default([]) | map(attribute='name')
+
+    - name: Check the cluster, hosts, datastores and networks
+      when: check_datacenter in check_dc.datacenter_info | default([]) | map(attribute='name')
+      block:
+        - name: List the clusters
+          community.vmware.vmware_cluster_info:
+            datacenter: "{{ check_datacenter }}"
+          register: check_clusters
+          when: check_cluster != ''
+
+        - name: List the datastores
+          community.vmware.vmware_datastore_info:
+            datacenter: "{{ check_datacenter }}"
+          register: check_datastores
+
+        - name: List the port groups
+          community.vmware.vmware_portgroup_info:
+            cluster_name: "{{ check_cluster or omit }}"
+            esxi_hostname: "{{ omit if check_cluster else esxi_hostname | default(esxi_address, true) }}"
+          register: check_portgroups
+          when: check_cluster == '' or check_cluster in check_clusters.clusters
+
+        - name: List the distributed port groups
+          community.vmware.vmware_dvs_portgroup_info:
+            datacenter: "{{ check_datacenter }}"
+          register: check_dvs_portgroups
+          when: check_vc
+
+        - name: Look for the files on {{ iso_datastore }}
+          community.vmware.vsphere_file:
+            datacenter: "{{ check_datacenter }}"
+            datastore: "{{ iso_datastore }}"
+            path: "{{ item }}"
+            state: file
+          loop: >-
+            {{ (check_all | selectattr('datastore', 'defined') | map(attribute='datastore') | unique)
+               if iso_datastore in check_names else [] }}
+          register: check_iso
+          failed_when: false
+          vars:
+            check_names: "{{ check_datastores.datastores | selectattr('accessible') | map(attribute='name') }}"
+
+        # make prep creates the lab's port groups, and its datastore when ONTAP is set up
+        - name: Compare with what the blueprint needs
+          ansible.builtin.set_fact:
+            check_on_datastore: "{{ check_iso.results | selectattr('state', 'defined') | selectattr('state', 'eq', 'file') | map(attribute='item') }}"
+            check_problems: >-
+              {{ check_problems
+                 + (['cluster ' ~ check_cluster ~ ': not in datacenter ' ~ check_datacenter]
+                    if check_cluster and check_cluster not in check_clusters.clusters else [])
+                 + check_hosts | difference(check_cluster_hosts)
+                   | map('regex_replace', '^', 'host ') | map('regex_replace', '$', ': not in cluster ' ~ check_cluster)
+                 + (['datastore ' ~ iso_datastore ~ ' (iso_datastore): not there, or not accessible'] if iso_datastore not in check_names else [])
+                 + (['datastore ' ~ lab_vm_datastore ~ ' (lab_vm_datastore): not there, or not accessible']
+                    if lab_vm_datastore not in check_names and not check_prep_datastore else [])
+                 + (['network ' ~ vm_network ~ ' (vm_network): not there']
+                    if check_networks and vm_network not in check_networks else [])
+                 + check_lan_unset | map('regex_replace', '$', ': uses a variable the blueprint does not set') }}
+            check_notes: >-
+              {{ check_notes
+                 + (['datastore ' ~ lab_vm_datastore ~ ': not there yet, make prep creates it']
+                    if lab_vm_datastore not in check_names and check_prep_datastore else [])
+                 + (check_lab_networks | difference(check_networks)
+                    | map('regex_replace', '^', 'network ')
+                    | map('regex_replace', '$', ': not there yet, make prep creates it') if check_networks else []) }}
+          vars:
+            check_names: "{{ check_datastores.datastores | selectattr('accessible') | map(attribute='name') }}"
+            check_prep_datastore: "{{ ontap_address | default('', true) != '' }}"
+            # cluster_hosts may list addresses, which vCenter's host names can't be compared with
+            check_hosts: >-
+              {{ (cluster_hosts | default([], true) + [esxi_hostname | default('', true)]) | select | unique
+                 | reject('match', '^[0-9.]+$') if check_cluster in check_clusters.clusters | default({}) else [] }}
+            check_cluster_hosts: >-
+              {{ check_clusters.clusters[check_cluster].hosts | map(attribute='name') if check_hosts else [] }}
+            # Empty when the port groups couldn't be listed because the cluster isn't there
+            check_networks: >-
+              {{ [] if check_portgroups.hosts_portgroup_info is not defined else
+                 check_portgroups.hosts_portgroup_info | dict2items | map(attribute='value') | flatten
+                 | map(attribute='portgroup')
+                 + check_dvs_portgroups.dvs_portgroup_info | default({}) | dict2items | map(attribute='value') | flatten
+                 | map(attribute='portgroup_name') }}
+            check_lan_names: "{{ query('ansible.builtin.varnames', '^lab_lan[0-9]+_portgroup$') }}"
+            # Set from another variable that isn't there
+            check_lan_unset: >-
+              {%- set unset = [] -%}
+              {%- for name in check_lan_names if lookup('ansible.builtin.vars', name) is not defined -%}
+              {%- set _ = unset.append(name) -%}
+              {%- endfor -%}
+              {{ unset }}
+            check_lab_networks: >-
+              {{ query('ansible.builtin.vars', *(check_lan_names | difference(check_lan_unset))) | select | unique }}

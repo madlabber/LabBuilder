@@ -1,0 +1,13 @@
+---
+# make check: the files this role needs (check.yml in the project root)
+# The role reads HPE's ISO to make the unattended one, so it has to be in files/
+- name: List the files for {{ inventory_hostname }}
+  ansible.builtin.set_fact:
+    check_files: >-
+      {{ check_files | default([]) + [{'name': install_iso, 'paths': [playbook_dir ~ '/files/' ~ install_iso]}] }}
+
+- name: List the extra ISOs for {{ inventory_hostname }}
+  ansible.builtin.set_fact:
+    check_files: >-
+      {{ check_files + [{'name': item, 'paths': [playbook_dir ~ '/files/' ~ item], 'datastore': item}] }}
+  loop: "{{ hvm_extra_isos }}"

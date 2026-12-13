@@ -11,7 +11,7 @@ CHECK_VENV = test -x "$(ANSIBLE_PLAYBOOK)" || { printf '%s\n' 'Project environme
 %::
 	@:
 
-.PHONY: configure install lab prep graph build post diagram
+.PHONY: configure install lab check prep graph build post diagram
 
 configure:
 	@mkdir -p vars; \
@@ -100,6 +100,15 @@ build:
 	  export no_proxy="*"; \
 	fi; \
 	$(ANSIBLE_PLAYBOOK) main.yml -i "$(INVENTORY_FILE)" $(ANSIBLE_MAIN_ARGS) $(args)
+
+check:
+	@$(CHECK_VENV); \
+	$(CHECK_INVENTORY); \
+	if [ "$$(uname -s)" = Darwin ]; then \
+	  export OBJC_DISABLE_INITIALIZE_FORK_SAFETY=YES;  \
+	  export no_proxy="*"; \
+	fi; \
+	$(ANSIBLE_PLAYBOOK) check.yml -i "$(INVENTORY_FILE)" $(ANSIBLE_COMMON_ARGS) $(args)
 
 prep:
 	@$(CHECK_VENV); \

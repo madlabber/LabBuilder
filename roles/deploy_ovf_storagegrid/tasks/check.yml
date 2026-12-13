@@ -1,0 +1,15 @@
+---
+# make check: the files this role needs (check.yml in the project root)
+# On VMware the unpacked archive with the OVFs; on Proxmox the RPM archive or its unpacked RPMs
+- name: List the files for {{ inventory_hostname }}
+  ansible.builtin.set_fact:
+    check_files: >-
+      {{ check_files | default([]) + [
+           {'name': 'StorageGRID-Webscale-' ~ ovf_version ~ '-RPM-*.zip',
+            'paths': [sg_dir ~ '/rpms/configure-storagegrid.py']
+                     + query('ansible.builtin.fileglob', sg_dir ~ '-RPM-*.zip')}
+           if pve_address | default('', true) else
+           {'name': 'StorageGRID-Webscale-' ~ ovf_version ~ '/vsphere',
+            'paths': [ovf_location, sg_dir ~ '/vsphere']}] }}
+  vars:
+    sg_dir: "{{ playbook_dir }}/files/StorageGRID-Webscale-{{ ovf_version }}"

@@ -1,0 +1,9 @@
+---
+# make check: the files this role needs (check.yml in the project root)
+# On VMware the role downloads the ISO whenever it isn't on the datastore, even with a copy in files/
+- name: List the files for {{ inventory_hostname }}
+  ansible.builtin.set_fact:
+    check_files: >-
+      {{ check_files | default([]) + [{
+           'name': install_iso, 'datastore': install_iso, 'url': install_iso_url,
+           'paths': [playbook_dir ~ '/files/' ~ install_iso] if pve_address | default('', true) else []}] }}

@@ -1,0 +1,8 @@
+---
+# make check: the files this role needs (check.yml in the project root)
+- name: List the files for {{ inventory_hostname }}
+  ansible.builtin.set_fact:
+    check_files: >-
+      {{ check_files | default([]) + [{
+           'name': item | basename, 'paths': [item if item is abs else playbook_dir ~ '/files/' ~ item]}] }}
+  loop: "{{ extra_vibs }}"

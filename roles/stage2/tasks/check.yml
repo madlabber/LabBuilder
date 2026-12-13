@@ -1,0 +1,6 @@
+---
+# make check: the files this role needs (check.yml in the project root)
+- name: List the files for {{ inventory_hostname }}
+  ansible.builtin.set_fact:
+    check_files: "{{ check_files | default([]) + [{'name': item | basename, 'paths': [item]}] }}"
+  loop: "{{ stage2_files + [stage2_inventory_file, stage2_main_vars_file] | select }}"

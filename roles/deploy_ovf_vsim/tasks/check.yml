@@ -1,0 +1,13 @@
+---
+# make check: the files this role needs (check.yml in the project root)
+# The default license file, mfg_l_f, may be missing: the simulator then starts without licenses
+- name: List the files for {{ inventory_hostname }}
+  ansible.builtin.set_fact:
+    check_files: >-
+      {{ check_files | default([])
+         + [{'name': ovf_file | basename,
+             'paths': [ovf_file, playbook_dir ~ '/files/vsim-netapp-DOT' ~ ovf_version ~ '-cm_nodar.ova']}]
+         + ([{'name': license_file | basename,
+              'paths': [license_file if license_file is abs else playbook_dir ~ '/files/' ~ license_file]}]
+            if license_file != 'mfg_l_f' else [])
+         + ([{'name': update_package | basename, 'paths': [update_package]}] if update_package is defined else []) }}

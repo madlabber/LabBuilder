@@ -1,0 +1,10 @@
+---
+# make check: the files this role needs (check.yml in the project root)
+# The unattended ISO is made from Nutanix's, once. The role also writes the lab guide.
+- name: List the files for {{ inventory_hostname }}
+  ansible.builtin.set_fact:
+    check_files: >-
+      {{ check_files | default([]) + [
+           {'name': install_iso, 'paths': [playbook_dir ~ '/files/' ~ nutanix_unattended_iso,
+                                           playbook_dir ~ '/files/' ~ install_iso]},
+           {'name': nutanix_guide_file | basename, 'paths': [nutanix_guide_file], 'made': true}] }}
