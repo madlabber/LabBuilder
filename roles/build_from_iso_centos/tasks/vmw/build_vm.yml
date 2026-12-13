@@ -120,6 +120,21 @@
     keys_send: ENTER
   delegate_to: localhost
 
+- name: Wait for 30 seconds before aborting media check
+  wait_for: timeout=30
+  delegate_to: localhost
+
+- name: press escape
+  community.vmware.vmware_guest_sendkey:
+    hostname: '{{ vcenter_address }}'
+    username: '{{ vcenter_username }}'
+    password: '{{ vcenter_password }}'
+    validate_certs: no
+    name: "{{ vm_name }}"
+    keys_send: 
+      - ESC
+  delegate_to: localhost
+
 - name: Wait for VMware tools to become available
   community.vmware.vmware_guest_tools_wait:
     hostname: '{{ vcenter_address }}'
