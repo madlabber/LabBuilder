@@ -91,15 +91,39 @@ versions:
     "10":
       install_iso:        "AlmaLinux-10.3-x86_64-dvd.iso"
       install_iso_url:    "https://repo.almalinux.org/almalinux/10/isos/x86_64/AlmaLinux-10.3-x86_64-dvd.iso"
+    "10.3":
+      install_iso:        "AlmaLinux-10.3-x86_64-dvd.iso"
+      install_iso_url:    "https://repo.almalinux.org/almalinux/10/isos/x86_64/AlmaLinux-10.3-x86_64-dvd.iso"
     "9":
-      install_iso:        "AlmaLinux-9.4-x86_64-dvd.iso"
-      install_iso_url:    "https://vault.almalinux.org/9.4/isos/x86_64/AlmaLinux-9.4-x86_64-dvd.iso"
+      install_iso:        "AlmaLinux-9.8-x86_64-dvd.iso"
+      install_iso_url:    "https://vault.almalinux.org/9.8/isos/x86_64/AlmaLinux-9.8-x86_64-dvd.iso"
     "9.8":
       install_iso:        "AlmaLinux-9.8-x86_64-dvd.iso"
-      install_iso_url:    "https://ftp.ucsb.edu/almalinux/9.8/isos/x86_64/AlmaLinux-9.8-x86_64-dvd.iso"
+      install_iso_url:    "https://vault.almalinux.org/9.8/isos/x86_64/AlmaLinux-9.8-x86_64-dvd.iso"
+    "9.7":
+      install_iso:        "AlmaLinux-9.7-x86_64-dvd.iso"
+      install_iso_url:    "https://vault.almalinux.org/9.7/isos/x86_64/AlmaLinux-9.7-x86_64-dvd.iso"
+    "9.6":
+      install_iso:        "AlmaLinux-9.6-x86_64-dvd.iso"
+      install_iso_url:    "https://vault.almalinux.org/9.6/isos/x86_64/AlmaLinux-9.6-x86_64-dvd.iso"
+    "9.5":
+      install_iso:        "AlmaLinux-9.5-x86_64-dvd.iso"
+      install_iso_url:    "https://vault.almalinux.org/9.5/isos/x86_64/AlmaLinux-9.5-x86_64-dvd.iso"
     "9.4":
       install_iso:        "AlmaLinux-9.4-x86_64-dvd.iso"
       install_iso_url:    "https://vault.almalinux.org/9.4/isos/x86_64/AlmaLinux-9.4-x86_64-dvd.iso"
+    "9.3":
+      install_iso:        "AlmaLinux-9.3-x86_64-dvd.iso"
+      install_iso_url:    "https://vault.almalinux.org/9.3/isos/x86_64/AlmaLinux-9.3-x86_64-dvd.iso"
+    "9.2":
+      install_iso:        "AlmaLinux-9.2-x86_64-dvd.iso"
+      install_iso_url:    "https://vault.almalinux.org/9.2/isos/x86_64/AlmaLinux-9.2-x86_64-dvd.iso"
+    "9.1":
+      install_iso:        "AlmaLinux-9.1-x86_64-dvd.iso"
+      install_iso_url:    "https://vault.almalinux.org/9.1/isos/x86_64/AlmaLinux-9.1-x86_64-dvd.iso"
+    "9.0":
+      install_iso:        "AlmaLinux-9.0-x86_64-dvd.iso"
+      install_iso_url:    "https://vault.almalinux.org/9.0/isos/x86_64/AlmaLinux-9.0-x86_64-dvd.iso"
     "8":
       install_iso:        "AlmaLinux-8.8-x86_64-dvd.iso"  
       install_iso_url:    "https://vault.almalinux.org/8.8/isos/x86_64/AlmaLinux-8.8-x86_64-dvd.iso"
