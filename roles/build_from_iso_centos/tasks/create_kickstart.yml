@@ -68,7 +68,7 @@
         clearpart --none --initlabel
 
         # System timezone
-        timezone America/New_York --isUtc
+        timezone America/New_York --utc
 
         # Root password
         rootpw --iscrypted {{ root_password_hash }}
@@ -80,12 +80,6 @@
         selinux --disabled
 
         %addon com_redhat_kdump --enable --reserve-mb='auto'
-        %end
-
-        %anaconda
-        pwpolicy root --minlen=6 --minquality=1 --notstrict --nochanges --notempty
-        pwpolicy user --minlen=6 --minquality=1 --notstrict --nochanges --emptyok
-        pwpolicy luks --minlen=6 --minquality=1 --notstrict --nochanges --notempty
         %end
 
         # Post 
