@@ -73,6 +73,8 @@
         # Root password
         rootpw --iscrypted {{ root_password_hash }}
         user --groups=wheel --name=admin --password={{ user_password_hash }} --iscrypted --gecos="admin"
+        # vlab automation expects an administrator user with the same password as root for rdp
+        user --groups=wheel --name=administrator --password={{ user_password_hash }} --iscrypted --gecos="administrator"
 
         # SELinux
         selinux --disabled
