@@ -17,9 +17,40 @@ all:
       vars:
         vm_memory_mb: 4096
         vm_num_cpus: 2
-        vm_disk_gb: 40
-        install_xrdp: true
+        vm_disk_gb: 80
+        # install_xrdp: true
       hosts:
+        gnomerdp:
+          ip_address: 192.168.0.171
+          distro: "alma"
+          version: "10"
+          # this version attempts to set up single-user mode
+          extra_commands:
+            # 1. Install GNOME desktop and remote desktop packages
+            - dnf groupinstall -y "Server with GUI"
+            - dnf install -y gnome-remote-desktop freerdp
+
+            # 2. Ensure the administrator account exists and enable systemd lingering
+            - id -u administrator &>/dev/null || useradd -m -G wheel administrator
+            - echo 'administrator:{{ lab_password }}' | chpasswd
+            - loginctl enable-linger administrator
+
+            # 3. Generate TLS certs and configure headless RDP using lab_password
+            - |
+              su - administrator -c '
+                mkdir -p ~/.local/share/gnome-remote-desktop
+                winpr-makecert -rdp -path ~/.local/share/gnome-remote-desktop rdp-tls
+                grdctl --headless rdp set-tls-cert ~/.local/share/gnome-remote-desktop/rdp-tls.crt
+                grdctl --headless rdp set-tls-key ~/.local/share/gnome-remote-desktop/rdp-tls.key
+                grdctl --headless rdp set-credentials administrator "{{ lab_password }}"
+                grdctl --headless rdp enable
+                '
+
+            # 4. Enable the user-scoped headless GNOME session service and open the firewall
+            - systemctl --machine=administrator@.host --user enable --now gnome-headless-session@administrator.service
+            - firewall-cmd --add-service=rdp --permanent
+            - firewall-cmd --reload
+
         # centos7:
         #   state: present
         #   ip_address: 192.168.0.171

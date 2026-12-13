@@ -1,0 +1,58 @@
+## This is a test blueprint for installing gnome-remote-desktop and configuring headless RDP on AlmaLinux 10. 
+## 
+## 
+all:
+  hosts:
+  vars:
+    lab_name: lab_test
+    lab_prefix: "{{ lab_name }}_"
+    lab_password: "{{ default_lab_password }}"
+    lab_vm_datastore: "{{ lab_name }}"
+    lab_wan_portgroup: "{{ vm_network }}"
+    lab_lan1_portgroup: "{{ lab_name }}_net1"
+    lab_lan1_netmask_cidr: "24"
+    lab_lan1_gateway: "192.168.0.1"
+    lab_lan1_dns_ip: "192.168.0.11"
+    lab_lan2_portgroup: "{{ lab_name }}_net2"
+    lab_domain_name: "lab.test"
+    lab_domain_controller: "dc01"
+    lab_runner_hostname: "ansible"   # the lab runner (roles/configure_runner); the gateway forwards SSH to it
+  children:
+    centos:
+      vars:
+        vm_memory_mb: 4096
+        vm_num_cpus: 2
+        vm_disk_gb: 80
+      hosts:
+        gnomerdp:
+          ip_address: 192.168.0.171
+          distro: "alma"
+          version: "10"
+          # this version attempts to set up single-user mode
+          extra_commands:
+            # 1. Install GNOME desktop and remote desktop packages
+            - dnf groupinstall -y "Server with GUI"
+            - dnf install -y gnome-remote-desktop freerdp
+
+            # 2. Ensure the administrator account exists and enable systemd lingering
+            - id -u administrator &>/dev/null || useradd -m -G wheel administrator
+            - echo 'administrator:{{ lab_password }}' | chpasswd
+            - loginctl enable-linger administrator
+
+            # 3. Generate TLS certs and configure headless RDP using lab_password
+            - |
+              su - administrator -c '
+                mkdir -p ~/.local/share/gnome-remote-desktop
+                winpr-makecert -rdp -path ~/.local/share/gnome-remote-desktop rdp-tls
+                grdctl --headless rdp set-tls-cert ~/.local/share/gnome-remote-desktop/rdp-tls.crt
+                grdctl --headless rdp set-tls-key ~/.local/share/gnome-remote-desktop/rdp-tls.key
+                grdctl --headless rdp set-credentials administrator "{{ lab_password }}"
+                grdctl --headless rdp enable
+                '
+
+            # 4. Enable the system-level headless session unit (requires SELinux permissive on EL10) and open firewall
+            - setenforce 0 || true
+            - sed -i 's/^SELINUX=enforcing/SELINUX=permissive/' /etc/selinux/config
+            - systemctl enable --now gnome-headless-session@administrator.service
+            - firewall-cmd --add-service=rdp --permanent
+            - firewall-cmd --reload
