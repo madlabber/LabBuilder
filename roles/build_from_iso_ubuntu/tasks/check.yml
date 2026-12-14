@@ -1,0 +1,10 @@
+---
+# make check: the files this role needs (check.yml in the project root)
+- name: List the files for {{ inventory_hostname }}
+  ansible.builtin.set_fact:
+    check_files: >-
+      {{ check_files | default([]) + [{
+           'name': iso.install_iso, 'paths': [playbook_dir ~ '/files/' ~ iso.install_iso],
+           'datastore': iso.install_iso, 'url': iso.install_iso_url}] }}
+  vars:
+    iso: "{{ versions[edition][version] }}"

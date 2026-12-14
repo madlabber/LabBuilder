@@ -53,16 +53,21 @@ Supported Hypervisors:
 
 4. Select or customize a lab blueprint from the inventories folder, i.e. lab_test.yml
 
-5. Prepare the environment to host the lab blueprint
+5. Optionally, check that everything the blueprint needs is there: its ISOs, OVAs and other files, and on VMware the cluster, hosts, datastores and networks. It changes nothing, and lists any problems to fix before the build. Proxmox's storage and networks are not checked.
+    ```
+    make check lab_test
+    ```
+
+6. Prepare the environment to host the lab blueprint
     ```
     make prep lab_test
     ```
 
-6. Build the lab blueprint
+7. Build the lab blueprint
     ```
     make build lab_test
     ```
-7. Optionally, assemble the VMs into a vApp (vCenter with DRS environments only)
+8. Optionally, assemble the VMs into a vApp (vCenter with DRS environments only)
     ```
     make post lab_test
     ```

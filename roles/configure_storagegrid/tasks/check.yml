@@ -1,0 +1,8 @@
+---
+# make check: the files this role needs (check.yml in the project root)
+# Only a license file set in the blueprint: the default one comes with the StorageGRID archive
+- name: List the files for {{ inventory_hostname }}
+  ansible.builtin.set_fact:
+    check_files: >-
+      {{ check_files | default([]) + [{'name': sg_license_file | basename, 'paths': [sg_license_file]}] }}
+  when: hostvars[inventory_hostname].sg_license_file is defined

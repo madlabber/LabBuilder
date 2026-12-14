@@ -1,0 +1,9 @@
+---
+# make check: the files this role needs (check.yml in the project root)
+# The unattended ISO is made from Proxmox's, once
+- name: List the files for {{ inventory_hostname }}
+  ansible.builtin.set_fact:
+    check_files: >-
+      {{ check_files | default([]) + [{
+           'name': install_iso, 'datastore': autoinstall_iso, 'url': install_iso_url,
+           'paths': [playbook_dir ~ '/files/' ~ autoinstall_iso, playbook_dir ~ '/files/' ~ install_iso]}] }}

@@ -1,0 +1,16 @@
+---
+# make check: the files this role needs (check.yml in the project root)
+# The tools come from their URLs on every build (download_tools.yml)
+- name: List the files for {{ inventory_hostname }}
+  ansible.builtin.set_fact:
+    check_files: >-
+      {{ check_files | default([]) + [
+           {'name': iso.install_iso, 'paths': [playbook_dir ~ '/files/' ~ iso.install_iso],
+            'datastore': iso.install_iso, 'url': iso.install_iso_url},
+           {'name': winrm_script_url | basename, 'paths': [], 'url': winrm_script_url}]
+         + ([{'name': iso.virtio_win_gt_x64_url | basename, 'paths': [], 'url': iso.virtio_win_gt_x64_url},
+             {'name': iso.virtio_win_guest_tools_url | basename, 'paths': [], 'url': iso.virtio_win_guest_tools_url}]
+            if pve_address | default('', true) else
+            [{'name': iso.vmware_tools_url | basename, 'paths': [], 'url': iso.vmware_tools_url}]) }}
+  vars:
+    iso: "{{ versions[version] }}"

@@ -1,0 +1,19 @@
+---
+# make check: the files this role needs (check.yml in the project root)
+# Unified Manager on Linux: the installer zip, and the ISO of the VM main.yml builds for it
+- name: List the files for {{ inventory_hostname }}
+  ansible.builtin.set_fact:
+    check_files: >-
+      {{ check_files | default([]) + [{
+           'name': aiqum_install_file | basename,
+           'paths': [aiqum_install_file if aiqum_install_file is abs else playbook_dir ~ '/' ~ aiqum_install_file]}] }}
+  when: aiqum_install_file != ''
+
+- name: List the VM's files
+  ansible.builtin.include_role:
+    name: build_from_iso_centos
+    tasks_from: check.yml
+  vars:
+    distro: "{{ linux_distro | default('rocky') }}"    # the same defaults as main.yml
+    version: "{{ linux_version | default('9.4') }}"
+  when: aiqum_install_file != ''
