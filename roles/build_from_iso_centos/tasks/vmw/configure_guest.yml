@@ -168,7 +168,7 @@
 
     # 2. Ensure the user account exists and enable systemd lingering
     - id -u {{ gnome_rdp_user }} &>/dev/null || useradd -m -G wheel {{ gnome_rdp_user }}
-    - echo '{{ gnome_rdp_user }}:{{ gnome_rdp_password | default(vm_password_new ) }}' | chpasswd
+    - echo '{{ gnome_rdp_user }}:{{ gnome_rdp_password | default(vm_password_new) }}' | chpasswd
     - loginctl enable-linger {{ gnome_rdp_user }}
 
     # 3. Generate TLS certs and configure headless RDP with user D-Bus env
@@ -181,7 +181,7 @@
         winpr-makecert -silent -rdp -path ~/.local/share/gnome-remote-desktop rdp-tls
         grdctl --headless rdp set-tls-cert ~/.local/share/gnome-remote-desktop/rdp-tls.crt
         grdctl --headless rdp set-tls-key ~/.local/share/gnome-remote-desktop/rdp-tls.key
-        grdctl --headless rdp set-credentials "{{ gnome_rdp_user }}" "{{ gnome_rdp_password | default(vm_password_new }}"
+        grdctl --headless rdp set-credentials "{{ gnome_rdp_user }}" "{{ gnome_rdp_password | default(vm_password_new) }}"
         grdctl --headless rdp disable-view-only
         grdctl --headless rdp enable
         systemctl --user enable --now gnome-remote-desktop-headless.service
