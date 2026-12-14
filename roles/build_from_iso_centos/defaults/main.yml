@@ -33,7 +33,7 @@ versions:
 
   rocky:
     "9":
-      install_iso:        "Rocky-9.4-x86_64-dvd.iso"
+      install_iso:        "Rocky-9.8-x86_64-dvd.iso"
       install_iso_url:    "https://dl.rockylinux.org/vault/rocky/9.4/isos/x86_64/Rocky-9.4-x86_64-dvd.iso"
     "9.8":
       install_iso:        "Rocky-9.8-x86_64-dvd.iso"

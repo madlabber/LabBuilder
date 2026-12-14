@@ -1,0 +1,79 @@
+#version=RHEL8
+# Use graphical install
+graphical
+
+repo --name="AppStream" --baseurl=file:///run/install/sources/mount-0000-cdrom/AppStream
+
+%packages
+@^{{ install_package }}
+@guest-agents
+kexec-tools
+qemu-guest-agent
+
+%end
+
+# Keyboard layouts
+keyboard --xlayouts='us'
+# System language
+lang en_US.UTF-8
+
+# Network information
+#network --onboot=yes --device=link --bootproto=dhcp --noipv6 --hostname={{ vm_hostname }}.{{ vm_domain }}
+network --onboot=yes --device=link --bootproto=static --noipv6 --ip={{vm_address}} --netmask={{vm_netmask}} --gateway={{vm_gateway}}  --hostname={{ vm_hostname }}.{{ vm_domain }} --nameserver={{vm_dns_server}}
+
+# Use CDROM installation media
+cdrom
+
+# Run the Setup Agent on first boot
+firstboot --disabled
+eula --agreed
+
+# On Proxmox, sda is the first disk only some boots (the second disk came up as sda as often);
+# drive-scsi0 is always the first disk
+ignoredisk --only-use={{ 'disk/by-id/scsi-0QEMU_QEMU_HARDDISK_drive-scsi0' if host_type | default('') == 'pve' else 'sda' }}
+autopart --nohome
+# Partition clearing information
+clearpart --none --initlabel
+
+# System timezone
+timezone {{ timezone | default('America/Los_Angeles') }} --utc
+
+# Root password
+rootpw --iscrypted {{ root_password_hash }}
+user --groups=wheel --name=admin --password={{ user_password_hash }} --iscrypted --gecos="admin"
+# vlab automation expects an administrator user with the same password as root for rdp
+user --groups=wheel --name=administrator --password={{ user_password_hash }} --iscrypted --gecos="administrator"
+
+# SELinux
+selinux --disabled
+
+%addon com_redhat_kdump --enable --reserve-mb='auto'
+%end
+
+# Post 
+%post --log=/root/post.log
+
+# Extend the root partition to fill the disk
+lvextend -l +100%FREE -r /dev/mapper/$(ls /dev/mapper | grep root)
+
+# enable vm-guest-exec 
+sed -i '/^[^#]/ s/\(^.*BLACKLIST_RPC=.*$\)/#\ \1/' /etc/sysconfig/qemu-ga
+sed -i '/^[^#]/ s/\(^.*FILTER_RPC_ARGS=.*$\)/#\ \1/' /etc/sysconfig/qemu-ga
+systemctl restart qemu-guest-agent
+
+%end
+{% if distro|lower == "rhel" and rhsm_activationkey is not defined %}
+
+# RHEL without a subscription: use the install DVD, which stays attached, as the package source
+%post --nochroot --log=/mnt/sysroot/root/post-dvd.log
+dvd_label=$(blkid -s LABEL -o value $(findmnt -n -o SOURCE /run/install/sources/mount-0000-cdrom))
+mkdir -p /mnt/sysroot/mnt/rhel-dvd
+echo "LABEL=$dvd_label /mnt/rhel-dvd iso9660 ro,nofail 0 0" >> /mnt/sysroot/etc/fstab
+for r in BaseOS AppStream; do
+    printf '[rhel-dvd-%s]\nname=RHEL DVD %s\nbaseurl=file:///mnt/rhel-dvd/%s\nenabled=1\ngpgcheck=1\ngpgkey=file:///etc/pki/rpm-gpg/RPM-GPG-KEY-redhat-release\n\n' $r $r $r
+done > /mnt/sysroot/etc/yum.repos.d/rhel-dvd.repo
+%end
+{% endif %}
+
+# Completion Action
+reboot
