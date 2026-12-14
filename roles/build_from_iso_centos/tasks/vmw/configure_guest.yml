@@ -17,10 +17,9 @@
   until: result is succeeded
   ignore_errors: true
   loop:
-    - "sed -i -e 's|mirrorlist=|#mirrorlist=|g' /etc/yum.repos.d/CentOS-*"
-    - "sed -i -e 's|#baseurl=http://mirror.centos.org|baseurl=http://vault.centos.org|g' /etc/yum.repos.d/CentOS-*"
-    - "yum-config-manager --enable extras"
-    - "yum install -y dnf"
+    - "sed -i -e 's|mirrorlist=|#mirrorlist=|g' -e 's|#baseurl=http://mirror.centos.org|baseurl=http://vault.centos.org|g' /etc/yum.repos.d/CentOS-*"
+    - "yum install -y epel-release dnf python3 libselinux-python"
+    - "sed -i -e 's|^metalink=|#metalink=|g' -e 's|^#baseurl=.*pub/epel|baseurl=https://archives.fedoraproject.org/pub/archive/epel|g' /etc/yum.repos.d/epel*.repo"
   when:
     - distro|lower == "centos"
     - version|float >= 7
@@ -98,6 +97,8 @@
   until: result is succeeded
   ignore_errors: true
   loop:
+    # alma broke some keys
+    - "[ -f /etc/almalinux-release ] && dnf install -y --nogpgcheck almalinux-release && rpm --import /etc/pki/rpm-gpg/RPM-GPG-KEY-AlmaLinux || true"
     - "dnf install -y epel-release"
     - "dnf install -y xrdp"
     # EPEL's xrdp comes with Xvnc, but its default session is Xorg, which needs xorgxrdp: leave only Xvnc
@@ -106,7 +107,9 @@
     - "systemctl enable xrdp --now"
     - "firewall-cmd --permanent --add-port=3389/tcp"
     - "firewall-cmd --reload"
-  when: install_xrdp|default(false)
+  when: 
+    - install_xrdp|default(false)
+    - version|float < 10 # xrdp is completely broken in 10
 
 - name: Install Ansible and related components
   community.vmware.vmware_vm_shell:
@@ -127,18 +130,72 @@
   until: result is succeeded
   ignore_errors: true
   loop:
-    - "dnf install -y epel-release"
-    - "dnf install -y ansible"
-    - "dnf install -y python3-pip"
-    #- "dnf install -y python3-devel"
-    #- "dnf groupinstall -y 'development tools'"
-    - "pip3 install --upgrade pip"
-    # - "pip3 install ansible"
-    - "pip3 install netapp-lib"
-    - "pip3 install pyvmomi"
-    - "pip3 install pywinrm"
-    - "pip3 install pycdlib"
+    - "dnf install -y epel-release && (dnf config-manager --set-enabled powertools || true)"
+    - "dnf install -y --setopt=timeout=60 sshpass rsync tar curl wget git openssh-clients python3-pip"
+    - "dnf install -y python3-libselinux || true"
+    - "mkdir -p /etc/ansible"
+    # Only pin pip<22 on Python < 3.8 so Alma 10's Python 3.12 pip doesn't get downgraded and broken
+    - |
+      if python3 -c 'import sys; exit(0 if sys.version_info < (3, 8) else 1)'; then
+        pip3 install --upgrade 'pip<22' wheel || true
+      fi
+    - "PIP_BREAK_SYSTEM_PACKAGES=1 pip3 install ansible netapp-lib pyvmomi pywinrm pycdlib"
+
   when: install_ansible|default(false)
+
+- name: Configure Gnome-remote-desktop
+  community.vmware.vmware_vm_shell:
+    hostname: '{{ vcenter_address }}'
+    username: '{{ vcenter_username }}'
+    password: '{{ vcenter_password }}'
+    validate_certs: false
+    vm_username: "{{ vm_username | default('root') }}"
+    vm_password: '{{ vm_password_new }}'
+    vm_id: '{{ vm_name }}'
+    vm_shell: '/usr/bin/bash'
+    vm_shell_args: " -c {{ item | quote }}"
+    wait_for_process: true
+  delegate_to: localhost
+  retries: 3
+  delay: 5
+  register: result
+  until: result is succeeded
+  loop:
+    # 1. Install GNOME desktop and remote desktop packages
+    - dnf groupinstall -y "Server with GUI"
+    - dnf install -y gnome-remote-desktop freerdp
+    - systemctl set-default graphical.target
+
+    # 2. Ensure the user account exists and enable systemd lingering
+    - id -u {{ gnome_rdp_user }} &>/dev/null || useradd -m -G wheel {{ gnome_rdp_user }}
+    - echo '{{ gnome_rdp_user }}:{{ gnome_rdp_password | default(vm_password_new ) }}' | chpasswd
+    - loginctl enable-linger {{ gnome_rdp_user }}
+
+    # 3. Generate TLS certs and configure headless RDP with user D-Bus env
+    - |
+      RDP_UID=$(id -u {{ gnome_rdp_user }})
+      su - {{ gnome_rdp_user }} -c '
+        export XDG_RUNTIME_DIR="/run/user/'"$RDP_UID"'"
+        export DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/'"$RDP_UID"'/bus"
+        mkdir -p ~/.local/share/gnome-remote-desktop
+        winpr-makecert -silent -rdp -path ~/.local/share/gnome-remote-desktop rdp-tls
+        grdctl --headless rdp set-tls-cert ~/.local/share/gnome-remote-desktop/rdp-tls.crt
+        grdctl --headless rdp set-tls-key ~/.local/share/gnome-remote-desktop/rdp-tls.key
+        grdctl --headless rdp set-credentials "{{ gnome_rdp_user }}" "{{ gnome_rdp_password | default(vm_password_new }}"
+        grdctl --headless rdp disable-view-only
+        grdctl --headless rdp enable
+        systemctl --user enable --now gnome-remote-desktop-headless.service
+      '
+
+    # 4. Set SELinux permissive (EL10), enable headless session, and open firewall
+    - setenforce 0 || true
+    - sed -i 's/^SELINUX=enforcing/SELINUX=permissive/' /etc/selinux/config
+    - systemctl enable --now gnome-headless-session@{{ gnome_rdp_user }}.service
+    - firewall-cmd --add-service=rdp --permanent
+    - firewall-cmd --reload
+  when:
+    - gnome_rdp_user | default('') != ''
+    - version|float >= 10  # gnome-rdp is barely functional in 10 an not at all in older versions
 
 - name: Run extra shell command via vm_shell
   community.vmware.vmware_vm_shell:
@@ -150,7 +207,7 @@
     vm_password: '{{ vm_password_new }}'
     vm_id: "{{ vm_name }}"
     vm_shell: '/usr/bin/sh'
-    vm_shell_args: " -c \"{{item}}\""
+    vm_shell_args: " -c {{ item | quote }}"
     wait_for_process: true
     timeout: 3600
   delegate_to: localhost
