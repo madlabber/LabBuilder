@@ -51,20 +51,13 @@ all:
             - firewall-cmd --add-service=rdp --permanent
             - firewall-cmd --reload
 
-        # centos7:
-        #   state: present
-        #   ip_address: 192.168.0.171
-        #   distro: "centos"
-        #   version: "7"
-        #   install_xrdp: true
-        #   install_ansible: true
-        #   extra_commands:
-        #     # Install Docker-CE
-        #     - "yum install -y epel-release"
-        #     - "yum remove -y python-docker-py docker docker-client docker-client-latest docker-common docker-latest docker-latest-logrotate docker-logrotate docker-engine"
-        #     - "yum-config-manager --add-repo=https://download.docker.com/linux/centos/docker-ce.repo"
-        #     - "yum install -y docker-ce docker-ce-cli containerd.io"
-        #     - "systemctl enable docker --now"
+        centos7:
+          ip_address: 192.168.0.170
+          distro: "centos"
+          version: "7"
+          install_xrdp: true
+          install_ansible: true
+          extra_commands:
         # centos8:
         #   state: absent
         #   ip_address: 192.168.0.181
@@ -72,13 +65,12 @@ all:
         #   version: "8"
         #   install_xrdp: true
         #   #install_ansible: true # broken in centos8, missing dependancy
-        # alma8:
-        #   state: force
-        #   ip_address: 192.168.0.182
-        #   distro: "alma"
-        #   version: "8"
-        #   install_xrdp: true
-        #   install_ansible: true
+        alma8:
+          ip_address: 192.168.0.182
+          distro: "alma"
+          version: "8"
+          install_xrdp: true
+          install_ansible: true
         #   disks:
         #     - size_gb: 140
         #       type: thin
@@ -133,6 +125,19 @@ all:
         #   install_xrdp: true
         #   install_ansible: true
         #   nested_virtualization: true
+        alma9:
+          ip_address: 192.168.0.198
+          distro: "alma"
+          version: "9"
+          install_xrdp: true
+          install_ansible: true
+        alma10:
+          ip_address: 192.168.0.199
+          distro: "alma"
+          version: "10"
+          # install_xrdp: true # broken on EL10
+          gnome_rdp_user: administrator
+          install_ansible: true
         rocky91:
           state: present
           ip_address: 192.168.0.187
