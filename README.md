@@ -113,7 +113,7 @@ lab_networks:
   cluster_network:                    # any name
     portgroup: "{{ lab_name }}_net2"
 ```
-The hosts connect to the network named by `lab_network` (default `lan`): it's the lab LAN, `lab_lan1`. The other networks besides `wan` follow as `lab_lan2` and on, in the order they're written, up to 8. A host with one NIC plugs into `lab_network`, and can set its own. A host with more NICs lists its ports as before, naming each network directly, e.g. `eth1: "{{ lab_networks.cluster_network.portgroup }}"`: a host's own `lab_network` renumbers its `lab_lan2` and on. The playbooks still read the flat variables, so `main.yml`, `prep.yml` and `check.yml` set them from `lab_networks` (`tasks/lab_networks.yml`); blueprints with the flat variables work as before. See `inventories/lab_test.yml`.
+The hosts connect to the network named by `lab_network` (default `lan`). A host with one NIC plugs into it, and can set its own. A host with more NICs lists its ports as before, naming each network directly, e.g. `eth1: "{{ lab_networks.cluster_network.portgroup }}"`. `make prep` makes a port group for each network but `wan`, in the order they're written. The playbooks read `lab_networks`: each play in `main.yml` maps a host's network to its roles' variables. A blueprint with the flat `lab_lanN_*` variables gets `lab_networks` built from them (`tasks/lab_networks.yml`: `lab_wan_portgroup` is `wan`, `lab_lan1` is `lan`, `lab_lan2` to `lab_lan8` are `lan2` to `lan8`), and works as before. See `inventories/lab_test.yml`.
 
 ### Printing the inventory graph of a blueprint
 You may print a list of VMs included in a blueprint using make graph:

@@ -263,8 +263,9 @@ def merge_host_vars(host_name, host_vars, all_hosts):
 
 
 def flatten_lab_networks(all_vars: dict) -> dict:
-    """A blueprint's lab_networks as the lab_lanX_* keys read below, as tasks/lab_networks.yml does:
-    lab_network (default lan) is lan1, and the other networks but wan follow in the order written."""
+    """A blueprint's lab_networks as the lab_lanX_* keys read below: lab_network (default lan),
+    the network the hosts connect to, is lan1, and the other networks but wan follow in the order
+    written. A blueprint with the flat variables is read as it is."""
     nets = all_vars.get("lab_networks")
     if not isinstance(nets, dict):
         return all_vars

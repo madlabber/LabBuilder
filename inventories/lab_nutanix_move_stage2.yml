@@ -8,7 +8,6 @@ all:
     lab_password: "{{ lab_password }}"
     lab_vm_datastore: datastore1
     lab_lan1_portgroup: "VM Network"
-    lab_lan1_netmask: "{{ lab_lan1_netmask }}"
     lab_lan1_netmask_cidr: "{{ lab_lan1_netmask_cidr }}"
     lab_lan1_gateway: "{{ lab_lan1_gateway }}"
     lab_lan1_dns_ip: "{{ lab_lan1_dns_ip }}"

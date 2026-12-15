@@ -17,7 +17,7 @@
       ansible.builtin.include_tasks: "{{ playbook_dir }}/tasks/{{ host_type }}/gateway_wan.yml"
       vars:
         gateway_vm_name: "{{ lab_prefix | default('') }}gateway"
-        gateway_lan_prefix: "{{ (lab_lan1_gateway.split('.'))[:3] | join('.') }}."
+        gateway_lan_prefix: "{{ (lab_networks[lab_network | default('lan', true)].gateway.split('.'))[:3] | join('.') }}."
 
     - name: Add the lab runner to the inventory ({{ lab_runner_name }} at {{ gateway_wan_ip | default('?') }}:{{ lab_runner_port | default(22) }})
       ansible.builtin.add_host:

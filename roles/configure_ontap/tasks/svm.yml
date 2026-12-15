@@ -8,7 +8,7 @@
     ontapcfg_export_policies: >-
       {{ svm.export_policies | default([{'name': 'default', 'rules': [{
            'rule_index': 1,
-           'client_match': (lab_lan1_gateway.split('.'))[:3] | join('.') ~ '.0/' ~ lab_lan1_netmask_cidr | default('24'),
+           'client_match': configure_ontap_network,
            'ro_rule': ['sys'], 'rw_rule': ['sys'], 'super_user_security': ['sys'], 'protocol': ['nfs']}]}]) }}
 
 - name: "SVM {{ svm.name }}"
@@ -23,7 +23,7 @@
     vserver: "{{ svm.name }}"
     interface_name: "{{ item.name }}"
     address: "{{ item.address }}"
-    netmask: "{{ item.netmask | default(('0.0.0.0/' ~ lab_lan1_netmask_cidr) | ansible.utils.ipaddr('netmask')) }}"
+    netmask: "{{ item.netmask | default(configure_ontap_netmask) }}"
     home_node: "{{ item.home_node | default(ontapcfg_nodes[0]) }}"
     home_port: "{{ item.home_port | default(configure_ontap_home_port) }}"
     service_policy: "{{ item.service_policy | default('default-data-files') }}"
@@ -39,10 +39,10 @@
   netapp.ontap.na_ontap_dns:
     vserver: "{{ svm.name }}"
     domains: "{{ svm.dns_domains | default([lab_domain_name]) }}"
-    nameservers: "{{ svm.dns_servers | default([lab_lan1_dns_ip]) }}"
+    nameservers: "{{ svm.dns_servers | default([configure_ontap_dns_server]) }}"
     skip_validation: true
   delegate_to: "{{ ontapcfg_runner }}"
-  when: svm.dns_servers is defined or lab_lan1_dns_ip | default('') != ''
+  when: svm.dns_servers is defined or configure_ontap_dns_server != ''
 
 - name: "{{ svm.name }}: NFS service"
   netapp.ontap.na_ontap_nfs:

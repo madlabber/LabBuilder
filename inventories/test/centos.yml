@@ -80,9 +80,9 @@ all:
         #     - size_gb: 200
         #       type: thin
         #   networks:
-        #     - name: "{{ lab_lan1_portgroup }}"
+        #     - name: "{{ lab_networks.lan.portgroup }}"
         #       device_type: e1000
-        #     - name: "{{ lab_lan1_portgroup }}"
+        #     - name: "{{ lab_networks.lan.portgroup }}"
         #       device_type: e1000
         #   serial_ports:
         #     - type: 'pipe'

@@ -6,7 +6,7 @@ state: present                  # present, absent, or force (remove it, then dep
 ovf: ""                         # the OVA or OVF, e.g. files/Nutanix-Move.ova (relative to LabBuilder)
 vm_name: ""                     # the VM's name
 datastore: ""                   # VMware datastore, or Proxmox storage (through pve_datastores)
-networks: {}                    # OVF network name -> lab network, e.g. { "VM Network": "{{ lab_lan1_portgroup }}" }
+networks: {}                    # OVF network name -> lab network, e.g. { "VM Network": "{{ lab_networks.lan.portgroup }}" }
 properties: {}                  # OVF property key -> value
 deployment_option: ""           # e.g. small; empty means the OVF's default
 power_on: true

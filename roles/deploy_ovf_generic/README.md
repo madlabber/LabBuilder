@@ -11,7 +11,7 @@ The platform comes from the vars file, as in the other roles: `pve_address` set 
 | `ovf` | | The OVA or OVF, relative to LabBuilder (`files/Nutanix-Move.ova`) or absolute |
 | `vm_name` | | The VM's name (on Proxmox, `_` becomes `-`) |
 | `datastore` | | VMware datastore, or Proxmox storage (mapped through `pve_datastores`) |
-| `networks` | `{}` | OVF network name &rarr; lab network, e.g. `{ "VM Network": "{{ lab_lan1_portgroup }}" }`. An OVF network not listed keeps its own name. |
+| `networks` | `{}` | OVF network name &rarr; lab network, e.g. `{ "VM Network": "{{ lab_networks.lan.portgroup }}" }`. An OVF network not listed keeps its own name. |
 | `properties` | `{}` | OVF property key &rarr; value. On Proxmox the short key (`hostname` for `guestinfo.hostname`) works too. |
 | `deployment_option` | `""` | e.g. `small`; empty means the OVF's default. An unknown option fails with the valid ones. |
 | `power_on` | `true` | |
@@ -40,7 +40,7 @@ In a blueprint, the `ovf` group's hosts use this role through the "Deploy OVF fi
     ovf: files/Nutanix-Move.ova
     vm_name: "{{ lab_prefix }}move"
     datastore: "{{ lab_vm_datastore }}"
-    networks: { "VM Network": "{{ lab_lan1_portgroup }}" }
+    networks: { "VM Network": "{{ lab_networks.lan.portgroup }}" }
     properties: {}
     wait_for_ip_address: true
 ```

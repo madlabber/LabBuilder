@@ -1,20 +1,18 @@
 ---
-# A blueprint's lab_networks as the lab_lanN_* variables (tasks/lab_networks.yml), and on Proxmox
-# the lab's networks added to pve_networks for every host (tasks/pve_lab_networks.yml).
-# A fact set here outranks the vars files, so every play and role below sees them.
+# A blueprint's networks as lab_networks, built from the flat lab_lanN_* variables when the blueprint
+# doesn't have it (tasks/lab_networks.yml), and on Proxmox the lab's networks added to pve_networks
+# for every host (tasks/pve_lab_networks.yml). A fact set here outranks the vars files, so every play
+# and role below sees them. Each play maps a host's own network (lab_net) to its roles' variables.
 - name: Map the lab networks on Proxmox
   hosts: all
   gather_facts: false
-  vars:
-    lab_lan1_netmask: "{{ ('0.0.0.0/' ~ lab_lan1_netmask_cidr) | ansible.utils.ipaddr('netmask') }}"
   vars_files:
     - defaults/main.yml
     - "{{ lookup('ansible.builtin.first_found', [secrets, 'vars/' ~ (secrets | basename)], errors='ignore') }}"
     - "{{ lookup('ansible.builtin.first_found', [mainvars, 'vars/' ~ (mainvars | basename)], errors='ignore') }}"
   tasks:
-    - name: Set the lab_lanN variables from lab_networks
+    - name: Set lab_networks
       ansible.builtin.include_tasks: tasks/lab_networks.yml
-      when: lab_networks is defined
 
     # A nested Proxmox host (stage 2) may still be installing: its build doesn't wait for the
     # install, and the API answers only once the installed system is up.
@@ -35,10 +33,7 @@
   hosts: pfsense
   gather_facts: false
   vars:
-    default_lab_network: "lan"
-    default_lab_gateway: "{{ lab_networks | default({})[lab_network|default(default_lab_network)] | default(lab_lan1_gateway|default('')) }}"
-    default_lab_netmaks_cidr: "{{ lab_lan1_netmask_cidr }}"
-    default_lab_dns_ip: "{{ lab_lan1_dns_ip }}"
+    lab_net: "{{ lab_networks[lab_network | default('lan', true)] }}"   # this host's lab network
   vars_files:
     - defaults/main.yml
     - "{{ lookup('ansible.builtin.first_found', [secrets, 'vars/' ~ (secrets | basename)], errors='ignore') }}"
@@ -51,16 +46,18 @@
         vm_password:    "{{lab_password}}"
         vm_hostname:    "{{inventory_hostname}}"
         lan:
-          address:      "{{ hostvars[inventory_hostname]['lan']['address']      | default((lab_networks | default({}))[lab_network | default(default_lab_network)].gateway | default(lab_lan1_gateway | default(''))) }}"
-          netmask_cidr: "{{ hostvars[inventory_hostname]['lan']['netmask_cidr'] | default((lab_networks | default({}))[lab_network | default(default_lab_network)].cidr | regex_replace('^.*\/', '') | default(lab_lan1_netmask_cidr | default(''))) }}"
+          address:      "{{ hostvars[inventory_hostname]['lan']['address']      | default(lab_net.gateway | default('')) }}"
+          netmask_cidr: "{{ hostvars[inventory_hostname]['lan']['netmask_cidr'] | default(lab_net.cidr | default('') | regex_replace('^.*\/', '')) }}"
           domain:       "{{ hostvars[inventory_hostname]['lan']['domain']       | default(lab_domain_name) }}"
-          dns_server:   "{{ hostvars[inventory_hostname]['lan']['dns_server']   | default((lab_networks | default({}))[lab_network | default(default_lab_network)].dns[0] | default(lab_lan1_dns_ip | default(''))) }}"
-          dhcp_start:   "{{ hostvars[inventory_hostname]['lan']['dhcp_start']   | default((lab_networks | default({}))[lab_network | default(default_lab_network)].dhcp_start | default('')) }}"
-          dhcp_end:     "{{ hostvars[inventory_hostname]['lan']['dhcp_end']     | default((lab_networks | default({}))[lab_network | default(default_lab_network)].dhcp_end | default('')) }}"
+          dns_server:   "{{ hostvars[inventory_hostname]['lan']['dns_server']   | default((lab_net.dns | default(['']))[0]) }}"
+          dhcp_start:   "{{ hostvars[inventory_hostname]['lan']['dhcp_start']   | default(lab_net.dhcp_start | default('')) }}"
+          dhcp_end:     "{{ hostvars[inventory_hostname]['lan']['dhcp_end']     | default(lab_net.dhcp_end | default('')) }}"
           
 - name: Build DC
   hosts: dc
   gather_facts: false
+  vars:
+    lab_net: "{{ lab_networks[lab_network | default('lan', true)] }}"   # this host's lab network
   vars_files:
     - defaults/main.yml
     - "{{ lookup('ansible.builtin.first_found', [secrets, 'vars/' ~ (secrets | basename)], errors='ignore') }}"
@@ -70,13 +67,13 @@
       vars:
         vm_name:         "{{lab_prefix | default('')}}{{inventory_hostname}}"
         vm_datastore:    "{{lab_vm_datastore}}"
-        vm_network:      "{{lab_lan1_portgroup}}"
+        vm_network:      "{{lab_net.portgroup}}"
         vm_password_new: "{{lab_password}}"
         vm_hostname:     "{{inventory_hostname}}"
         vm_address:      "{{ip_address}}"
-        vm_netmask_cidr: "{{lab_lan1_netmask_cidr}}"
-        vm_gateway:      "{{lab_lan1_gateway}}"
-        vm_dns_server:   "{{lab_lan1_dns_ip}}"
+        vm_netmask_cidr: "{{lab_net.cidr | ansible.utils.ipaddr('prefix')}}"
+        vm_gateway:      "{{lab_net.gateway}}"
+        vm_dns_server:   "{{lab_net.dns[0]}}"
         vm_domain:       "{{lab_domain_name}}"
         dcpromo: true
 
@@ -104,7 +101,7 @@
   hosts: nutanix
   gather_facts: false
   vars:
-    lab_lan1_netmask: "{{ ('0.0.0.0/' ~ lab_lan1_netmask_cidr) | ansible.utils.ipaddr('netmask') }}"
+    lab_net: "{{ lab_networks[lab_network | default('lan', true)] }}"   # this host's lab network
   vars_files:
     - defaults/main.yml
     - "{{ lookup('ansible.builtin.first_found', [secrets, 'vars/' ~ (secrets | basename)], errors='ignore') }}"
@@ -114,15 +111,17 @@
       vars:
         vm_name:      "{{lab_prefix | default('')}}{{inventory_hostname}}"
         vm_hostname:  "{{inventory_hostname}}"
-        vm_network:   "{{lab_lan1_portgroup}}"
+        vm_network:   "{{lab_net.portgroup}}"
         vm_datastore: "{{lab_vm_datastore}}"
         host_address: "{{ip_address}}"
-        vm_netmask:   "{{lab_lan1_netmask}}"
-        vm_gateway:   "{{lab_lan1_gateway}}"
+        vm_netmask:   "{{lab_net.cidr | ansible.utils.ipaddr('netmask')}}"
+        vm_gateway:   "{{lab_net.gateway}}"
 
 - name: Create Nutanix CE cluster
   hosts: nutanix
   gather_facts: false
+  vars:
+    lab_net: "{{ lab_networks[lab_network | default('lan', true)] }}"   # this host's lab network
   vars_files:
     - defaults/main.yml
     - "{{ lookup('ansible.builtin.first_found', [secrets, 'vars/' ~ (secrets | basename)], errors='ignore') }}"
@@ -134,13 +133,13 @@
       run_once: true
       when: state|default('present') != 'absent'
       vars:
-        vm_gateway:             "{{lab_lan1_gateway}}"
+        vm_gateway:             "{{lab_net.gateway}}"
         nutanix_gateway_vm:     "{{lab_prefix | default('')}}gateway"
-        nutanix_dns_servers:    "{{lab_lan1_dns_ip}}"
-        nutanix_ntp_servers:    "{{lab_lan1_gateway}}"
+        nutanix_dns_servers:    "{{lab_net.dns[0]}}"
+        nutanix_ntp_servers:    "{{lab_net.gateway}}"
         nutanix_admin_password: "{{lab_password}}"
         nutanix_lab_domain:     "{{lab_domain_name}}"
-        nutanix_lan_prefix_len: "{{lab_lan1_netmask_cidr}}"
+        nutanix_lan_prefix_len: "{{lab_net.cidr | ansible.utils.ipaddr('prefix')}}"
 
 
 # Build Windows Server VMs
@@ -148,7 +147,7 @@
   hosts: winservers
   gather_facts: false
   vars:
-    lab_lan1_netmask: "{{ ('0.0.0.0/' ~ lab_lan1_netmask_cidr) | ansible.utils.ipaddr('netmask') }}"
+    lab_net: "{{ lab_networks[lab_network | default('lan', true)] }}"   # this host's lab network
   vars_files:
     - defaults/main.yml
     - "{{ lookup('ansible.builtin.first_found', [secrets, 'vars/' ~ (secrets | basename)], errors='ignore') }}"
@@ -158,20 +157,22 @@
       vars:
         vm_name: "{{lab_prefix | default('')}}{{inventory_hostname}}"
         vm_datastore: "{{lab_vm_datastore}}"
-        vm_network: "{{lab_lan1_portgroup}}"
+        vm_network: "{{lab_net.portgroup}}"
         vm_password_new: "{{lab_password}}"
         vm_hostname: "{{inventory_hostname}}"
         vm_address: "{{ip_address}}"
-        vm_netmask: "{{lab_lan1_netmask}}"
-        vm_netmask_cidr: "{{lab_lan1_netmask_cidr}}"
-        vm_gateway: "{{lab_lan1_gateway}}"
-        vm_dns_server: "{{lab_lan1_dns_ip}}"
+        vm_netmask: "{{lab_net.cidr | ansible.utils.ipaddr('netmask')}}"
+        vm_netmask_cidr: "{{lab_net.cidr | ansible.utils.ipaddr('prefix')}}"
+        vm_gateway: "{{lab_net.gateway}}"
+        vm_dns_server: "{{lab_net.dns[0]}}"
         vm_domain: "{{lab_domain_name}}"
 
 # Build vCenter Server(s)
 - name: Build vCenter
   hosts: vcenter
   gather_facts: false
+  vars:
+    lab_net: "{{ lab_networks[lab_network | default('lan', true)] }}"   # this host's lab network
   vars_files:
     - defaults/main.yml
     - "{{ lookup('ansible.builtin.first_found', [secrets, 'vars/' ~ (secrets | basename)], errors='ignore') }}"
@@ -187,19 +188,19 @@
         vm_datastore: '{{ lab_vm_datastore }}'
         vm_hostname: '{{inventory_hostname}}'
         vm_domain: '{{lab_domain_name}}'
-        vm_network: '{{lab_lan1_portgroup}}'
+        vm_network: '{{lab_net.portgroup}}'
         vm_password: '{{lab_password}}'
         vm_net_mode: "static" # static or dhcp
         vm_address: '{{ip_address}}'
-        vm_netmask_cidr: '{{lab_lan1_netmask_cidr}}'
-        vm_dns_server: '{{lab_lan1_dns_ip}}'
-        vm_gateway: '{{lab_lan1_gateway}}'
+        vm_netmask_cidr: "{{lab_net.cidr | ansible.utils.ipaddr('prefix')}}"
+        vm_dns_server: '{{lab_net.dns[0]}}'
+        vm_gateway: '{{lab_net.gateway}}'
 
 - name: Build Nested ESX from ISO
   hosts: esx
   gather_facts: false
   vars:
-    lab_lan1_netmask: "{{ ('0.0.0.0/' ~ lab_lan1_netmask_cidr) | ansible.utils.ipaddr('netmask') }}"
+    lab_net: "{{ lab_networks[lab_network | default('lan', true)] }}"   # this host's lab network
   vars_files:
     - defaults/main.yml
     - "{{ lookup('ansible.builtin.first_found', [secrets, 'vars/' ~ (secrets | basename)], errors='ignore') }}"
@@ -211,12 +212,12 @@
         vm_hostname: "{{inventory_hostname}}"
         vm_address: "{{ip_address}}"
         vm_name: "{{lab_prefix | default('')}}{{inventory_hostname}}"
-        vm_network: "{{lab_lan1_portgroup}}"
+        vm_network: "{{lab_net.portgroup}}"
         vm_password_new: "{{lab_password}}"
-        vm_netmask: "{{lab_lan1_netmask}}"
-        vm_netmask_cidr: "{{lab_lan1_netmask_cidr}}"
-        vm_gateway: "{{lab_lan1_gateway}}"
-        vm_dns_server: "{{lab_lan1_dns_ip}}"
+        vm_netmask: "{{lab_net.cidr | ansible.utils.ipaddr('netmask')}}"
+        vm_netmask_cidr: "{{lab_net.cidr | ansible.utils.ipaddr('prefix')}}"
+        vm_gateway: "{{lab_net.gateway}}"
+        vm_dns_server: "{{lab_net.dns[0]}}"
         vm_domain: "{{lab_domain_name}}"
         vm_datastore: "{{lab_vm_datastore}}"
         # vm_username: 'root'
@@ -227,6 +228,8 @@
 - name: Build HPE VM Essentials hosts
   hosts: hvm
   gather_facts: false
+  vars:
+    lab_net: "{{ lab_networks[lab_network | default('lan', true)] }}"   # this host's lab network
   vars_files:
     - defaults/main.yml
     - "{{ lookup('ansible.builtin.first_found', [secrets, 'vars/' ~ (secrets | basename)], errors='ignore') }}"
@@ -236,12 +239,12 @@
       vars:
         vm_name:         "{{lab_prefix | default('')}}{{inventory_hostname}}"
         vm_hostname:     "{{inventory_hostname}}"
-        vm_network:      "{{lab_lan1_portgroup}}"
+        vm_network:      "{{lab_net.portgroup}}"
         vm_datastore:    "{{lab_vm_datastore}}"
         host_address:    "{{ip_address}}"
-        vm_netmask_cidr: "{{lab_lan1_netmask_cidr}}"
-        vm_gateway:      "{{lab_lan1_gateway}}"
-        vm_dns_server:   "{{lab_lan1_dns_ip}}"
+        vm_netmask_cidr: "{{lab_net.cidr | ansible.utils.ipaddr('prefix')}}"
+        vm_gateway:      "{{lab_net.gateway}}"
+        vm_dns_server:   "{{lab_net.dns[0]}}"
         vm_domain:       "{{lab_domain_name}}"
         hvm_password:    "{{lab_password}}"
 
@@ -251,7 +254,7 @@
   hosts: nestedesx
   gather_facts: false
   vars:
-    lab_lan1_netmask: "{{ ('0.0.0.0/' ~ lab_lan1_netmask_cidr) | ansible.utils.ipaddr('netmask') }}"
+    lab_net: "{{ lab_networks[lab_network | default('lan', true)] }}"   # this host's lab network
   vars_files:
     - defaults/main.yml
     - "{{ lookup('ansible.builtin.first_found', [secrets, 'vars/' ~ (secrets | basename)], errors='ignore') }}"
@@ -260,16 +263,16 @@
     - role: deploy_ovf_esxi
       vars:
         vm_name:      "{{lab_prefix | default('')}}{{inventory_hostname}}"
-        vm_network:   "{{ lab_lan1_portgroup }}"
+        vm_network:   "{{ lab_net.portgroup }}"
         vm_datastore: "{{ lab_vm_datastore }}"
         ovf_hostname: "{{ inventory_hostname }}"
         ovf_address:  "{{ ip_address }}"
-        ovf_netmask:  "{{ lab_lan1_netmask }}"
-        ovf_gateway:  "{{ lab_lan1_gateway }}"
+        ovf_netmask:  "{{ lab_net.cidr | ansible.utils.ipaddr('netmask') }}"
+        ovf_gateway:  "{{ lab_net.gateway }}"
         ovf_vlan: ""
-        ovf_dns:      "{{ lab_lan1_dns_ip }}"
+        ovf_dns:      "{{ lab_net.dns[0] }}"
         ovf_domain:   "{{lab_domain_name}}"
-        ovf_ntp:      "{{lab_lan1_gateway}}"
+        ovf_ntp:      "{{lab_net.gateway}}"
         ovf_syslog: "" # IP of syslog server
         ovf_password: "{{lab_password}}"
         ovf_ssh:      "{{enable_ssh|string}}"
@@ -279,7 +282,7 @@
   hosts: centos
   gather_facts: false
   vars:
-    lab_lan1_netmask: "{{ ('0.0.0.0/' ~ lab_lan1_netmask_cidr) | ansible.utils.ipaddr('netmask') }}"
+    lab_net: "{{ lab_networks[lab_network | default('lan', true)] }}"   # this host's lab network
   vars_files:
     - defaults/main.yml
     - "{{ lookup('ansible.builtin.first_found', [secrets, 'vars/' ~ (secrets | basename)], errors='ignore') }}"
@@ -291,12 +294,12 @@
         vm_hostname: "{{inventory_hostname}}"
         vm_address: "{{ip_address}}"
         vm_name: "{{lab_prefix | default('')}}{{inventory_hostname}}"
-        vm_network: "{{lab_lan1_portgroup}}"
+        vm_network: "{{lab_net.portgroup}}"
         vm_password_new: "{{lab_password}}"
-        vm_netmask: "{{lab_lan1_netmask}}"
-        vm_netmask_cidr: "{{lab_lan1_netmask_cidr}}"
-        vm_gateway: "{{lab_lan1_gateway}}"
-        vm_dns_server: "{{lab_lan1_dns_ip}}"
+        vm_netmask: "{{lab_net.cidr | ansible.utils.ipaddr('netmask')}}"
+        vm_netmask_cidr: "{{lab_net.cidr | ansible.utils.ipaddr('prefix')}}"
+        vm_gateway: "{{lab_net.gateway}}"
+        vm_dns_server: "{{lab_net.dns[0]}}"
         vm_domain: "{{lab_domain_name}}"
         vm_datastore: "{{lab_vm_datastore}}"
         # vm_username: 'root'
@@ -306,7 +309,7 @@
   hosts: ubuntu
   gather_facts: false
   vars:
-    lab_lan1_netmask: "{{ ('0.0.0.0/' ~ lab_lan1_netmask_cidr) | ansible.utils.ipaddr('netmask') }}"
+    lab_net: "{{ lab_networks[lab_network | default('lan', true)] }}"   # this host's lab network
   vars_files:
     - defaults/main.yml
     - "{{ lookup('ansible.builtin.first_found', [secrets, 'vars/' ~ (secrets | basename)], errors='ignore') }}"
@@ -317,12 +320,12 @@
         vm_hostname: "{{inventory_hostname}}"
         vm_address: "{{ip_address}}"
         vm_name: "{{lab_prefix | default('')}}{{inventory_hostname}}"
-        vm_network: "{{lab_lan1_portgroup}}"
+        vm_network: "{{lab_net.portgroup}}"
         vm_password_new: "{{lab_password}}"
-        vm_netmask: "{{lab_lan1_netmask}}"
-        vm_netmask_cidr: "{{lab_lan1_netmask_cidr}}"
-        vm_gateway: "{{lab_lan1_gateway}}"
-        vm_dns_server: "{{lab_lan1_dns_ip}}"
+        vm_netmask: "{{lab_net.cidr | ansible.utils.ipaddr('netmask')}}"
+        vm_netmask_cidr: "{{lab_net.cidr | ansible.utils.ipaddr('prefix')}}"
+        vm_gateway: "{{lab_net.gateway}}"
+        vm_dns_server: "{{lab_net.dns[0]}}"
         vm_domain: "{{lab_domain_name}}"
         vm_datastore: "{{lab_vm_datastore}}"
         # vm_username: 'root'
@@ -331,6 +334,8 @@
 - name: Build Proxmox VMs
   hosts: proxmox
   gather_facts: false
+  vars:
+    lab_net: "{{ lab_networks[lab_network | default('lan', true)] }}"   # this host's lab network
   vars_files:
     - defaults/main.yml
     - "{{ lookup('ansible.builtin.first_found', [secrets, 'vars/' ~ (secrets | basename)], errors='ignore') }}"
@@ -341,11 +346,11 @@
         vm_hostname: "{{inventory_hostname}}"
         vm_address: "{{ip_address}}"
         vm_name: "{{lab_prefix | default('')}}{{inventory_hostname}}"
-        vm_network: "{{lab_lan1_portgroup}}"
+        vm_network: "{{lab_net.portgroup}}"
         vm_password_new: "{{lab_password}}"
-        vm_netmask_cidr: "{{lab_lan1_netmask_cidr}}"
-        vm_gateway: "{{lab_lan1_gateway}}"
-        vm_dns_server: "{{lab_lan1_dns_ip}}"
+        vm_netmask_cidr: "{{lab_net.cidr | ansible.utils.ipaddr('prefix')}}"
+        vm_gateway: "{{lab_net.gateway}}"
+        vm_dns_server: "{{lab_net.dns[0]}}"
         vm_domain: "{{lab_domain_name}}"
         vm_datastore: "{{lab_vm_datastore}}"
         vm_username: 'root'
@@ -355,7 +360,7 @@
   hosts: xcpng
   gather_facts: false
   vars:
-    lab_lan1_netmask: "{{ ('0.0.0.0/' ~ lab_lan1_netmask_cidr) | ansible.utils.ipaddr('netmask') }}"
+    lab_net: "{{ lab_networks[lab_network | default('lan', true)] }}"   # this host's lab network
   vars_files:
     - defaults/main.yml
     - "{{ lookup('ansible.builtin.first_found', [secrets, 'vars/' ~ (secrets | basename)], errors='ignore') }}"
@@ -366,11 +371,11 @@
         vm_hostname: "{{inventory_hostname}}"
         vm_address: "{{ip_address}}"
         vm_name: "{{lab_prefix | default('')}}{{inventory_hostname}}"
-        vm_network: "{{lab_lan1_portgroup}}"
+        vm_network: "{{lab_net.portgroup}}"
         vm_password_new: "{{lab_password}}"
-        vm_netmask: "{{lab_lan1_netmask}}"
-        vm_gateway: "{{lab_lan1_gateway}}"
-        vm_dns_server: "{{lab_lan1_dns_ip}}"
+        vm_netmask: "{{lab_net.cidr | ansible.utils.ipaddr('netmask')}}"
+        vm_gateway: "{{lab_net.gateway}}"
+        vm_dns_server: "{{lab_net.dns[0]}}"
         vm_domain: "{{lab_domain_name}}"
         vm_datastore: "{{lab_vm_datastore}}"
         vm_username: 'root'
@@ -381,7 +386,7 @@
   #strategy: free # this strategy isn't working on PVE
   gather_facts: false
   vars:
-    lab_lan1_netmask: "{{ ('0.0.0.0/' ~ lab_lan1_netmask_cidr) | ansible.utils.ipaddr('netmask') }}"
+    lab_net: "{{ lab_networks[lab_network | default('lan', true)] }}"   # this host's lab network
   vars_files:
     - defaults/main.yml
     - "{{ lookup('ansible.builtin.first_found', [secrets, 'vars/' ~ (secrets | basename)], errors='ignore') }}"
@@ -395,20 +400,20 @@
       vars:
         vm_name:         "{{ lab_name }}_{{ inventory_hostname }}"
         vm_datastore:    "{{ lab_vm_datastore }}"
-        data_network:    "{{ lab_lan1_portgroup }}"
-        cluster_network: "{{ lab_lan2_portgroup | default(lab_lan1_portgroup) }}"
+        data_network:    "{{ lab_net.portgroup }}"
+        cluster_network: "{{ (lab_networks | dict2items | rejectattr('key', 'in', ['wan', lab_network | default('lan', true)]) | map(attribute='value.portgroup') | first) | default(lab_net.portgroup, true) }}"
         # node setup vars
         node_name:          "{{ inventory_hostname }}"
         partner_node_name:  "{{ partner|default('') }}"
         ontap_node_mgmt_ip: "{{ ip_address }}"
-        ontap_netmask:      "{{ lab_lan1_netmask }}"
-        ontap_gateway:      "{{ lab_lan1_gateway }}"
+        ontap_netmask:      "{{ lab_net.cidr | ansible.utils.ipaddr('netmask') }}"
+        ontap_gateway:      "{{ lab_net.gateway }}"
         # cluster setup vars
         ontap_cluster_mgmt_ip: "{{ cluster_mgmt_ip| default('') }}"
         ontap_cluster_name:    "{{ cluster_name | default('ONTAP') }}"
         ontap_password:        "{{ lab_password |default('netapp123') }}"
         ontap_dns_domain:      "{{ lab_domain_name }}"
-        ontap_dns_server:      "{{ lab_lan1_dns_ip }}"
+        ontap_dns_server:      "{{ lab_net.dns[0] }}"
         ontap_location:        "{{ lab_name }}"
       when: 
         - vcenter_address|default(esxi_address|default('')) != ''
@@ -419,7 +424,7 @@
   #strategy: free # this strategy isn't working on PVE
   gather_facts: false
   vars:
-    lab_lan1_netmask: "{{ ('0.0.0.0/' ~ lab_lan1_netmask_cidr) | ansible.utils.ipaddr('netmask') }}"
+    lab_net: "{{ lab_networks[lab_network | default('lan', true)] }}"   # this host's lab network
   vars_files:
     - defaults/main.yml
     - "{{ lookup('ansible.builtin.first_found', [secrets, 'vars/' ~ (secrets | basename)], errors='ignore') }}"
@@ -433,19 +438,19 @@
       vars:
         vm_name:         "{{ lab_name }}_{{ inventory_hostname }}"
         vm_datastore:    "{{ lab_vm_datastore }}"
-        data_network:    "{{ lab_lan1_portgroup }}"
-        cluster_network: "{{ lab_lan2_portgroup | default(lab_lan1_portgroup) }}"
+        data_network:    "{{ lab_net.portgroup }}"
+        cluster_network: "{{ (lab_networks | dict2items | rejectattr('key', 'in', ['wan', lab_network | default('lan', true)]) | map(attribute='value.portgroup') | first) | default(lab_net.portgroup, true) }}"
         # node setup vars
         node_name:          "{{ inventory_hostname }}"
         ontap_node_mgmt_ip: "{{ ip_address }}"
-        ontap_netmask:      "{{ lab_lan1_netmask }}"
-        ontap_gateway:      "{{ lab_lan1_gateway }}"
+        ontap_netmask:      "{{ lab_net.cidr | ansible.utils.ipaddr('netmask') }}"
+        ontap_gateway:      "{{ lab_net.gateway }}"
         # cluster setup vars
         ontap_cluster_mgmt_ip: "{{ cluster_mgmt_ip| default('') }}"
         ontap_cluster_name:    "{{ cluster_name | default('ONTAP') }}"
         ontap_password:        "{{ lab_password |default('netapp123') }}"
         ontap_dns_domain:      "{{ lab_domain_name }}"
-        ontap_dns_server:      "{{ lab_lan1_dns_ip }}"
+        ontap_dns_server:      "{{ lab_net.dns[0] }}"
         ontap_location:        "{{ lab_name }}"
       when: 
         - pve_address|default('') != ''
@@ -454,7 +459,7 @@
   hosts: ontapselecteval
   gather_facts: false
   vars:
-    lab_lan1_netmask: "{{ ('0.0.0.0/' ~ lab_lan1_netmask_cidr) | ansible.utils.ipaddr('netmask') }}"
+    lab_net: "{{ lab_networks[lab_network | default('lan', true)] }}"   # this host's lab network
   vars_files:
     - defaults/main.yml
     - "{{ lookup('ansible.builtin.first_found', [secrets, 'vars/' ~ (secrets | basename)], errors='ignore') }}"
@@ -464,12 +469,12 @@
       vars:
         vm_name:               "{{lab_prefix | default('')}}{{inventory_hostname}}"
         vm_datastore:          "{{lab_vm_datastore}}"
-        vm_network:            "{{lab_lan1_portgroup}}"
-        ontap_netmask:         "{{lab_lan1_netmask}}"
-        ontap_gateway:         "{{lab_lan1_gateway}}"
+        vm_network:            "{{lab_net.portgroup}}"
+        ontap_netmask:         "{{lab_net.cidr | ansible.utils.ipaddr('netmask')}}"
+        ontap_gateway:         "{{lab_net.gateway}}"
         ontap_password:        "{{lab_password |default('netapp123')}}"
         ontap_dns_domain:      "{{lab_domain_name}}"
-        ontap_dns_server:      "{{lab_lan1_dns_ip}}"
+        ontap_dns_server:      "{{lab_net.dns[0]}}"
 
 - name: Build StorageGrid from ova
   hosts: storagegrid
@@ -480,13 +485,13 @@
         vm_name:               "{{lab_prefix | default('')}}{{inventory_hostname}}"
         ovf_hostname:          "{{inventory_hostname}}"
         vm_datastore:          "{{lab_vm_datastore}}"
-        grid_network_name:     "{{lab_lan1_portgroup}}"
+        grid_network_name:     "{{lab_net.portgroup}}"
         grid_network_config:   "STATIC" # "STATIC", "DHCP"
         grid_network_ip:       "{{ip_address}}"
-        grid_network_mask:     "{{lab_lan1_netmask}}"
-        grid_network_gateway:  "{{lab_lan1_gateway}}"
+        grid_network_mask:     "{{lab_net.cidr | ansible.utils.ipaddr('netmask')}}"
+        grid_network_gateway:  "{{lab_net.gateway}}"
   vars:
-    lab_lan1_netmask: "{{ ('0.0.0.0/' ~ lab_lan1_netmask_cidr) | ansible.utils.ipaddr('netmask') }}"
+    lab_net: "{{ lab_networks[lab_network | default('lan', true)] }}"   # this host's lab network
   vars_files:
     - defaults/main.yml
     - "{{ lookup('ansible.builtin.first_found', [secrets, 'vars/' ~ (secrets | basename)], errors='ignore') }}"
@@ -496,7 +501,7 @@
   hosts: aiqum
   gather_facts: false
   vars:
-    lab_lan1_netmask: "{{ ('0.0.0.0/' ~ lab_lan1_netmask_cidr) | ansible.utils.ipaddr('netmask') }}"
+    lab_net: "{{ lab_networks[lab_network | default('lan', true)] }}"   # this host's lab network
   vars_files:
     - defaults/main.yml
     - "{{ lookup('ansible.builtin.first_found', [secrets, 'vars/' ~ (secrets | basename)], errors='ignore') }}"
@@ -511,12 +516,12 @@
       vm_username:      "admin"
       vm_password:      "{{lab_password |default('netapp123')}}"
       vm_datastore:     "{{lab_vm_datastore}}"
-      vm_network:       "{{lab_lan1_portgroup}}"
+      vm_network:       "{{lab_net.portgroup}}"
       vm_address:       "{{ip_address}}"
-      vm_netmask:       "{{lab_lan1_netmask}}"
-      vm_gateway:       "{{lab_lan1_gateway}}"
-      vm_primary_dns:   "{{lab_lan1_dns_ip}}"
-      vm_secondary_dns: "{{lab_lan1_gateway}}"
+      vm_netmask:       "{{lab_net.cidr | ansible.utils.ipaddr('netmask')}}"
+      vm_gateway:       "{{lab_net.gateway}}"
+      vm_primary_dns:   "{{lab_net.dns[0]}}"
+      vm_secondary_dns: "{{lab_net.gateway}}"
     when: 
       - pve_address|default('') == ''
       - ovf_file|default('') != ''
@@ -530,7 +535,7 @@
   gather_facts: false
   vars:
     aiqum_zip: "{{ install_file if install_file is abs else playbook_dir ~ '/' ~ install_file }}"
-    lab_lan1_netmask: "{{ ('0.0.0.0/' ~ lab_lan1_netmask_cidr) | ansible.utils.ipaddr('netmask') }}"
+    lab_net: "{{ lab_networks[lab_network | default('lan', true)] }}"   # this host's lab network
   vars_files:
     - defaults/main.yml
     - "{{ lookup('ansible.builtin.first_found', [secrets, 'vars/' ~ (secrets | basename)], errors='ignore') }}"
@@ -555,12 +560,12 @@
         vm_hostname: "{{inventory_hostname}}"
         vm_address: "{{ip_address}}"
         vm_name: "{{lab_prefix | default('')}}{{inventory_hostname}}"
-        vm_network: "{{lab_lan1_portgroup}}"
+        vm_network: "{{lab_net.portgroup}}"
         vm_password_new: "{{lab_password}}"
-        vm_netmask: "{{lab_lan1_netmask}}"
-        vm_netmask_cidr: "{{lab_lan1_netmask_cidr}}"
-        vm_gateway: "{{lab_lan1_gateway}}"
-        vm_dns_server: "{{lab_lan1_dns_ip}}"
+        vm_netmask: "{{lab_net.cidr | ansible.utils.ipaddr('netmask')}}"
+        vm_netmask_cidr: "{{lab_net.cidr | ansible.utils.ipaddr('prefix')}}"
+        vm_gateway: "{{lab_net.gateway}}"
+        vm_dns_server: "{{lab_net.dns[0]}}"
         vm_domain: "{{lab_domain_name}}"
         vm_datastore: "{{lab_vm_datastore}}"
         # vm_username: 'root'
@@ -589,7 +594,7 @@
     - include_role:
         name: configure_aiqum
       vars:
-        lab_lan1_netmask: "{{ ('0.0.0.0/' ~ lab_lan1_netmask_cidr) | ansible.utils.ipaddr('netmask') }}"
+        aiqum_dns_server: "{{ lab_net.dns[0] }}"
         # every simulator with a cluster management address (one per cluster; an HA partner
         # has none), unless it sets cluster_setup: false
         aiqum_clusters: >-
@@ -607,8 +612,6 @@
 - name: Deploy OVF files
   hosts: ovf
   gather_facts: false
-  vars:
-    lab_lan1_netmask: "{{ ('0.0.0.0/' ~ lab_lan1_netmask_cidr) | ansible.utils.ipaddr('netmask') }}"
   vars_files:
     - defaults/main.yml
     - "{{ lookup('ansible.builtin.first_found', [secrets, 'vars/' ~ (secrets | basename)], errors='ignore') }}"
@@ -632,8 +635,6 @@
 - name: Configure HPE VM Essentials
   hosts: hpevme
   gather_facts: false
-  vars:
-    lab_lan1_netmask: "{{ ('0.0.0.0/' ~ lab_lan1_netmask_cidr) | ansible.utils.ipaddr('netmask') }}"
   vars_files:
     - defaults/main.yml
     - "{{ lookup('ansible.builtin.first_found', [secrets, 'vars/' ~ (secrets | basename)], errors='ignore') }}"
@@ -650,7 +651,7 @@
   hosts: all
   gather_facts: false
   vars:
-    lab_lan1_netmask: "{{ ('0.0.0.0/' ~ lab_lan1_netmask_cidr) | ansible.utils.ipaddr('netmask') }}"
+    lab_net: "{{ lab_networks[lab_network | default('lan', true)] }}"   # this host's lab network
   vars_files:
     - defaults/main.yml
     - "{{ lookup('ansible.builtin.first_found', [secrets, 'vars/' ~ (secrets | basename)], errors='ignore') }}"
@@ -658,6 +659,8 @@
   tasks:
     - include_role:
         name: configure_runner
+      vars:
+        runner_gateway: "{{ lab_net.gateway }}"
       when:
         - state | default('present') != 'absent'
         - inventory_hostname == lab_runner_hostname | default('')
@@ -669,7 +672,7 @@
   hosts: ontap_clusters
   gather_facts: false
   vars:
-    lab_lan1_netmask: "{{ ('0.0.0.0/' ~ lab_lan1_netmask_cidr) | ansible.utils.ipaddr('netmask') }}"
+    lab_net: "{{ lab_networks[lab_network | default('lan', true)] }}"   # this host's lab network
   vars_files:
     - defaults/main.yml
     - "{{ lookup('ansible.builtin.first_found', [secrets, 'vars/' ~ (secrets | basename)], errors='ignore') }}"
@@ -677,6 +680,10 @@
   tasks:
     - include_role:
         name: configure_ontap
+      vars:
+        configure_ontap_netmask: "{{ lab_net.cidr | ansible.utils.ipaddr('netmask') }}"
+        configure_ontap_network: "{{ lab_net.cidr | ansible.utils.ipaddr('network/prefix') }}"
+        configure_ontap_dns_server: "{{ (lab_net.dns | default(['']))[0] }}"
       when: state | default('present') != 'absent'
 
 # Proxmox hosts built in the lab (the proxmox group): a host's nfs_datastores become NFS storage on it
@@ -684,8 +691,6 @@
 - name: Configure Proxmox
   hosts: proxmox
   gather_facts: false
-  vars:
-    lab_lan1_netmask: "{{ ('0.0.0.0/' ~ lab_lan1_netmask_cidr) | ansible.utils.ipaddr('netmask') }}"
   vars_files:
     - defaults/main.yml
     - "{{ lookup('ansible.builtin.first_found', [secrets, 'vars/' ~ (secrets | basename)], errors='ignore') }}"
@@ -702,8 +707,6 @@
 - name: Configure StorageGRID
   hosts: storagegrid
   gather_facts: false
-  vars:
-    lab_lan1_netmask: "{{ ('0.0.0.0/' ~ lab_lan1_netmask_cidr) | ansible.utils.ipaddr('netmask') }}"
   vars_files:
     - defaults/main.yml
     - "{{ lookup('ansible.builtin.first_found', [secrets, 'vars/' ~ (secrets | basename)], errors='ignore') }}"
@@ -721,8 +724,6 @@
 - name: Configure ESX
   hosts: esx:nestedesx
   gather_facts: false
-  vars:
-    lab_lan1_netmask: "{{ ('0.0.0.0/' ~ lab_lan1_netmask_cidr) | ansible.utils.ipaddr('netmask') }}"
   vars_files:
     - defaults/main.yml
     - "{{ lookup('ansible.builtin.first_found', [secrets, 'vars/' ~ (secrets | basename)], errors='ignore') }}"
@@ -740,8 +741,6 @@
 - name: Configure vSphere
   hosts: vcenter
   gather_facts: false
-  vars:
-    lab_lan1_netmask: "{{ ('0.0.0.0/' ~ lab_lan1_netmask_cidr) | ansible.utils.ipaddr('netmask') }}"
   vars_files:
     - defaults/main.yml
     - "{{ lookup('ansible.builtin.first_found', [secrets, 'vars/' ~ (secrets | basename)], errors='ignore') }}"
@@ -760,7 +759,7 @@
   hosts: stage2
   gather_facts: false
   vars:
-    lab_lan1_netmask: "{{ ('0.0.0.0/' ~ lab_lan1_netmask_cidr) | ansible.utils.ipaddr('netmask') }}"
+    lab_net: "{{ lab_networks[lab_network | default('lan', true)] }}"   # this host's lab network
   vars_files:
     - defaults/main.yml
     - "{{ lookup('ansible.builtin.first_found', [secrets, 'vars/' ~ (secrets | basename)], errors='ignore') }}"
@@ -771,5 +770,5 @@
       when: state | default('present') != 'absent'
       vars:
         stage2_gateway_vm: "{{lab_prefix | default('')}}gateway"
-        stage2_lan_gateway: "{{lab_lan1_gateway}}"
+        stage2_lan_gateway: "{{lab_net.gateway}}"
         stage2_vm_name: "{{lab_prefix | default('')}}{{inventory_hostname}}"

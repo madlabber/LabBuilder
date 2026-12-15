@@ -81,7 +81,7 @@
       netapp.ontap.na_ontap_ntp:
         server_name: "{{ item }}"
       delegate_to: "{{ ontapcfg_runner }}"
-      loop: "{{ ntp_servers | default([lab_lan1_dns_ip] if lab_lan1_dns_ip | default('') != '' else []) }}"
+      loop: "{{ ntp_servers | default([configure_ontap_dns_server] if configure_ontap_dns_server != '' else []) }}"
 
     # Only the ports the blueprint lists are moved. On a sim the second node's data port can start
     # outside the Default broadcast domain, and a LIF can't be homed on it until it is in one.
@@ -103,7 +103,7 @@
       netapp.ontap.na_ontap_interface:
         interface_name: "{{ item.name }}"
         address: "{{ item.address }}"
-        netmask: "{{ item.netmask | default(('0.0.0.0/' ~ lab_lan1_netmask_cidr) | ansible.utils.ipaddr('netmask')) }}"
+        netmask: "{{ item.netmask | default(configure_ontap_netmask) }}"
         home_node: "{{ item.home_node | default(ontapcfg_nodes[0]) }}"
         home_port: "{{ item.home_port | default(configure_ontap_home_port) }}"
         ipspace: "{{ item.ipspace | default('Default') }}"
