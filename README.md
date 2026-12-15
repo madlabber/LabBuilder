@@ -97,6 +97,24 @@ You may want to build the VMs in a datastore other than the one specified in the
 make build lab_test datastore=datastore1
 ```
 
+### Lab networks in a blueprint
+A blueprint can describe its networks in one `lab_networks` map instead of the flat `lab_lanN_*` variables:
+```
+lab_networks:
+  wan:
+    portgroup: "{{ vm_network }}"
+  lan:                                # the lab LAN, unless lab_network names another
+    label:     "Mgmt Network"         # optional, for the diagram
+    vlan:      4095                   # optional; without it prep picks a free VLAN
+    portgroup: "{{ lab_name }}_net1"  # required
+    cidr:      "192.168.0.0/24"       # optional
+    gateway:   "192.168.0.1"          # optional
+    dns:       [192.168.0.11]         # optional, a list
+  cluster_network:                    # any name
+    portgroup: "{{ lab_name }}_net2"
+```
+The hosts connect to the network named by `lab_network` (default `lan`): it's the lab LAN, `lab_lan1`. The other networks besides `wan` follow as `lab_lan2` and on, in the order they're written, up to 8. A host with one NIC plugs into `lab_network`, and can set its own. A host with more NICs lists its ports as before, naming each network directly, e.g. `eth1: "{{ lab_networks.cluster_network.portgroup }}"`: a host's own `lab_network` renumbers its `lab_lan2` and on. The playbooks still read the flat variables, so `main.yml`, `prep.yml` and `check.yml` set them from `lab_networks` (`tasks/lab_networks.yml`); blueprints with the flat variables work as before. See `inventories/lab_test.yml`.
+
 ### Printing the inventory graph of a blueprint
 You may print a list of VMs included in a blueprint using make graph:
 ```

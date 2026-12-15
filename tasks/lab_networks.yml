@@ -1,0 +1,51 @@
+---
+# A blueprint's lab_networks, as the flat variables the playbooks and roles still read. Each
+# network has a portgroup, and optionally a label, vlan, cidr, gateway and dns (a list):
+#   wan                         -> lab_wan_portgroup
+#   lab_network (default lan)   -> lab_lan1_*, the network the hosts connect to
+#   the others, in the order    -> lab_lan2_*, lab_lan3_* and on
+#   they're written
+# Each lab_lanN gets portgroup, vlan, netmask_cidr (from cidr), gateway and dns_ip (the first
+# dns), as far as the network has them. A host's own lab_network makes that network its lab_lan1.
+# A fact outranks the inventory, so lab_networks wins over any lab_lanN_* the blueprint sets.
+- name: Check lab_networks
+  ansible.builtin.assert:
+    that:
+      - lab_networks is mapping
+      - lab_networks_name in lab_networks and lab_networks_name != 'wan'
+      - lab_networks.values() | rejectattr('portgroup', 'defined') | list | length == 0
+      - lab_networks.keys() | reject('eq', 'wan') | list | length <= 8   # prep makes lab_lan1 to lab_lan8
+    fail_msg: >-
+      lab_network ({{ lab_networks_name }}) must name one of lab_networks other than wan, every
+      network needs a portgroup, and there can be up to 8 besides wan
+    quiet: true
+  vars:
+    lab_networks_name: "{{ lab_network | default('lan', true) }}"
+
+- name: Set the lab_lanN variables from lab_networks
+  ansible.builtin.set_fact:
+    "{{ item.key }}": "{{ item.value }}"
+  loop: "{{ lab_networks_flat | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+  vars:
+    lab_networks_name: "{{ lab_network | default('lan', true) }}"
+    lab_networks_order: >-
+      {{ [lab_networks_name] + (lab_networks.keys() | reject('in', ['wan', lab_networks_name]) | list) }}
+    lab_networks_flat: >-
+      {%- set flat = {} -%}
+      {%- if lab_networks.wan is defined -%}
+      {%-   set _ = flat.update({'lab_wan_portgroup': lab_networks.wan.portgroup}) -%}
+      {%- endif -%}
+      {%- for name in lab_networks_order -%}
+      {%-   set net = lab_networks[name] -%}
+      {%-   set lan = 'lab_lan' ~ loop.index ~ '_' -%}
+      {%-   set _ = flat.update({lan ~ 'portgroup': net.portgroup}) -%}
+      {%-   if net.vlan is defined -%}{%- set _ = flat.update({lan ~ 'vlan': net.vlan}) -%}{%- endif -%}
+      {%-   if net.cidr is defined -%}
+      {%-     set _ = flat.update({lan ~ 'netmask_cidr': net.cidr | ansible.utils.ipaddr('prefix') | string}) -%}
+      {%-   endif -%}
+      {%-   if net.gateway is defined -%}{%- set _ = flat.update({lan ~ 'gateway': net.gateway}) -%}{%- endif -%}
+      {%-   if net.dns | default([]) | length > 0 -%}{%- set _ = flat.update({lan ~ 'dns_ip': net.dns[0]}) -%}{%- endif -%}
+      {%- endfor -%}
+      {{ flat }}
