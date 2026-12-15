@@ -185,6 +185,6 @@
   ignore_errors: true
   loop_control:
     pause: 5
-  loop: "{{ extra_commands }}"
+  loop: "{{ extra_commands | default([], true) }}" # an empty extra_commands: is skipped
   when:
     - extra_commands is defined

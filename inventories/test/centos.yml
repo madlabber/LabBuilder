@@ -87,7 +87,7 @@ all:
         #       endpoint: 'client'
         rocky810:
           state: force
-          ip_address: 192.168.0.182
+          ip_address: 192.168.0.183
           distro: "rocky"
           version: "8.10"
           install_xrdp: true

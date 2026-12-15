@@ -139,7 +139,8 @@
       if python3 -c 'import sys; exit(0 if sys.version_info < (3, 8) else 1)'; then
         pip3 install --upgrade 'pip<22' wheel || true
       fi
-    - "PIP_BREAK_SYSTEM_PACKAGES=1 pip3 install ansible netapp-lib pyvmomi pywinrm pycdlib"
+    # pyvmomi 9 and later need a newer Python than EL7 to EL9 have
+    - "PIP_BREAK_SYSTEM_PACKAGES=1 pip3 install ansible netapp-lib 'pyvmomi<9' pywinrm pycdlib"
 
   when: install_ansible|default(false)
 
@@ -160,8 +161,12 @@
   delay: 5
   register: result
   until: result is succeeded
+  no_log: true # the commands hold the password
   loop:
-    # 1. Install GNOME desktop and remote desktop packages
+    # 1. Install GNOME desktop and remote desktop packages. Update first: the new GNOME does not
+    #    start on the older libraries of an earlier 10.x ISO. VMware Tools runs this command,
+    #    so it is left out of the update.
+    - dnf upgrade -y --exclude='open-vm-tools*'
     - dnf groupinstall -y "Server with GUI"
     - dnf install -y gnome-remote-desktop freerdp
     - systemctl set-default graphical.target
@@ -190,6 +195,7 @@
     # 4. Set SELinux permissive (EL10), enable headless session, and open firewall
     - setenforce 0 || true
     - sed -i 's/^SELINUX=enforcing/SELINUX=permissive/' /etc/selinux/config
+    - systemctl restart gdm  # the one running can be older than the updated package
     - systemctl enable --now gnome-headless-session@{{ gnome_rdp_user }}.service
     - firewall-cmd --add-service=rdp --permanent
     - firewall-cmd --reload
@@ -216,6 +222,6 @@
   register: result
   until: result is succeeded
   ignore_errors: true
-  loop: "{{ extra_commands }}"
+  loop: "{{ extra_commands | default([], true) }}" # an empty extra_commands: is skipped
   when:
     - extra_commands is defined
