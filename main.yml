@@ -1,5 +1,6 @@
 ---
-# Proxmox: add the lab's networks to pve_networks for every host (tasks/pve_lab_networks.yml).
+# A blueprint's lab_networks as the lab_lanN_* variables (tasks/lab_networks.yml), and on Proxmox
+# the lab's networks added to pve_networks for every host (tasks/pve_lab_networks.yml).
 # A fact set here outranks the vars files, so every play and role below sees them.
 - name: Map the lab networks on Proxmox
   hosts: all
@@ -11,6 +12,10 @@
     - "{{ lookup('ansible.builtin.first_found', [secrets, 'vars/' ~ (secrets | basename)], errors='ignore') }}"
     - "{{ lookup('ansible.builtin.first_found', [mainvars, 'vars/' ~ (mainvars | basename)], errors='ignore') }}"
   tasks:
+    - name: Set the lab_lanN variables from lab_networks
+      ansible.builtin.include_tasks: tasks/lab_networks.yml
+      when: lab_networks is defined
+
     # A nested Proxmox host (stage 2) may still be installing: its build doesn't wait for the
     # install, and the API answers only once the installed system is up.
     - name: Wait for the Proxmox API ({{ pve_address | default('') }}:8006)

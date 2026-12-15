@@ -7,7 +7,9 @@ all:
     lab_vm_datastore: "{{ lab_name }}"
     lab_domain_name: "lab.test"
 
-    # This is the new structure we're exploring
+    # This is the new structure we're exploring. The playbooks still read the flat lab_lanN_*
+    # layout, so they get it from here (tasks/lab_networks.yml): lab_network is lab_lan1, the other
+    # networks lab_lan2 and on in the order written, and wan is lab_wan_portgroup.
     lab_network: "lan"                   # optional, so | default('lan'), must be one of the defined lab_networks below
                                          # hosts will connect to this network, unless a host level var, say "lab_network: lan2" overrides it.
                                          # This should allow more flexibility for defining labs with more complex networking layout
@@ -24,13 +26,6 @@ all:
           - 192.168.0.11
       cluster_network:                   # able to support arbitrary names, not just lanX
         portgroup: "{{ lab_name }}_net2" # this instance only the portgroup is defined because guests will be using APIPA
-
-    # this is the flat layout we want to deprecate
-    lab_lan1_portgroup: "{{ lab_networks.lan1.portgroup }}"
-    lab_lan1_netmask_cidr: "{{ lab_networks.lan1.cidr | regex_replace('^.*\/', '') }}"
-    lab_lan1_gateway: "{{ lab_networks.lan.gateway }}"
-    lab_lan1_dns_ip: "{{ lab_networks.lan.dns[0] }}"
-    lab_lan2_portgroup: "{{ lab_networks.cluster_network.portgroup }}"
 
     # both of these should be optional.
     lab_domain_controller: "dc01"    # if undefined use the first dc

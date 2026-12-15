@@ -262,6 +262,26 @@ def merge_host_vars(host_name, host_vars, all_hosts):
     }
 
 
+def flatten_lab_networks(all_vars: dict) -> dict:
+    """A blueprint's lab_networks as the lab_lanX_* keys read below, as tasks/lab_networks.yml does:
+    lab_network (default lan) is lan1, and the other networks but wan follow in the order written."""
+    nets = all_vars.get("lab_networks")
+    if not isinstance(nets, dict):
+        return all_vars
+    flat = dict(all_vars)
+    first = all_vars.get("lab_network") or "lan"
+    names = [name for name in nets if name != "wan" and isinstance(nets[name], dict)]
+    names.sort(key=lambda name: name != first)  # lab_network first, the rest as written
+    lans = [nets[name] for name in names]
+    for idx, net in enumerate(lans, start=1):
+        for key in ("portgroup", "gateway", "label"):
+            if key in net:
+                flat[f"lab_lan{idx}_{key}"] = net[key]
+        if "cidr" in net:
+            flat[f"lab_lan{idx}_netmask_cidr"] = str(net["cidr"]).split("/")[-1]
+    return flat
+
+
 def extract_subnets(all_vars: dict) -> list:
     """Detect all lab_lanX definitions (lan1, lan2, lan3, etc.) from all.vars."""
     lans = []
@@ -321,7 +341,7 @@ def generate_diagram(yaml_path: Path, out_dir: Path, icons_dir: Path):
 
     all_group = data.get("all", {})
     all_hosts = all_group.get("hosts", {}) or {}
-    all_vars = all_group.get("vars", {}) or {}
+    all_vars = flatten_lab_networks(all_group.get("vars", {}) or {})
     children = all_group.get("children", {}) or {}
     lan1_prefix_length = all_vars.get("lab_lan1_netmask_cidr", "24")
 

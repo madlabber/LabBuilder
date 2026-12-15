@@ -24,6 +24,10 @@
          ], errors='ignore') }}
 
   tasks:
+  - name: Set the lab_lanN variables from lab_networks
+    ansible.builtin.include_tasks: "{{ project_root }}/tasks/lab_networks.yml"
+    when: lab_networks is defined
+
   - name: set vmw vars
     set_fact:
       host_type: "vmw"
