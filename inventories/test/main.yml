@@ -7,12 +7,16 @@ all:
     lab_prefix: "{{ lab_name }}_"
     lab_password: "{{ default_lab_password }}"
     lab_vm_datastore: "{{ lab_name }}"
-    lab_wan_portgroup: "{{ vm_network }}"
-    lab_lan1_portgroup: "{{ lab_name }}_net1"
-    lab_lan1_netmask_cidr: "24"
-    lab_lan1_gateway: "192.168.0.1"
-    lab_lan1_dns_ip: "192.168.0.11"
-    lab_lan2_portgroup: "{{ lab_name }}_net2"
+    lab_networks:
+      wan:
+        portgroup: "{{ vm_network }}"
+      lan:
+        portgroup: "{{ lab_name }}_net1"
+        cidr: "192.168.0.0/24"
+        gateway: "192.168.0.1"
+        dns: ["192.168.0.11"]
+      lan2:
+        portgroup: "{{ lab_name }}_net2"
     lab_domain_name: "lab.test"
     lab_runner_hostname: "ansible"   # the lab runner (roles/configure_runner); the gateway forwards SSH to it
     lab_dc01_hostname: "dc01"
@@ -22,10 +26,10 @@ all:
       hosts:
         gateway:
           lan:
-            address:      "{{ lab_lan1_gateway }}"
-            netmask_cidr: "{{ lab_lan1_netmask_cidr }}"
+            address:      "{{ lab_networks.lan.gateway }}"
+            netmask_cidr: "{{ lab_networks.lan.cidr | ansible.utils.ipaddr('prefix') }}"
             domain:       "{{ lab_domain_name }}"
-            dns_server:   "{{ lab_lan1_dns_ip }}"
+            dns_server:   "{{ lab_networks.lan.dns[0] }}"
             dhcp_start:   192.168.0.150
             dhcp_end:     192.168.0.200
           opt1:
@@ -36,9 +40,9 @@ all:
           rdp_jumphost:   192.168.0.11
           ssh_jumphost:   192.168.0.14
           interfaces:
-            wan: "{{lab_wan_portgroup}}"
-            lan: "{{lab_lan1_portgroup}}"
-            opt1: "{{ lab_lan2_portgroup }}" 
+            wan: "{{lab_networks.wan.portgroup}}"
+            lan: "{{lab_networks.lan.portgroup}}"
+            opt1: "{{ lab_networks.lan2.portgroup }}" 
 
     dc:
       hosts:
