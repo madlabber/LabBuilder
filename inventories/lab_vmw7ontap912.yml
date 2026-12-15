@@ -110,7 +110,7 @@ all:
             vplatform.hostName: "otv" #Specify the hostname for the appliance. (Leave blank if DHCP is desired)
             vplatform.ipAddress: 192.168.0.29 #Specify the IP address for the appliance. (Leave blank if DHCP is desired)
             vplatform.prefixlength: "" #Specify the prefix length for IPv6. (Leave blank if DHCP is desired)
-            vplatform.netMask: "{{ lab_lan1_netmask }}" #Specify the subnet to use on the deployed network. (Leave blank if DHCP is desired)
+            vplatform.netMask: "{{ lab_networks.lan.cidr | ansible.utils.ipaddr('netmask') }}" #Specify the subnet to use on the deployed network. (Leave blank if DHCP is desired)
             vplatform.gateway: "{{ lab_lan1_gateway }}" #Specify the gateway on the deployed network. (Leave blank if DHCP is desired)
             vplatform.primaryDNS: 192.168.0.11 #Specify the primary DNS server&apos;s IP address. (Leave blank if DHCP is desired)
             vplatform.secondaryDNS: "{{ lab_lan1_dns_ip }}" #Specify the secondary DNS server&apos;s IP address. (optional - Leave blank if DHCP is desired)

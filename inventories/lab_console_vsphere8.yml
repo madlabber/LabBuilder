@@ -221,7 +221,7 @@ all:
           ovf_properties:
             bxpplatform.hostName: console
             bxpplatform.ipAddress: 192.168.0.28
-            bxpplatform.netMask: "{{ lab_lan1_netmask }}"
+            bxpplatform.netMask: "{{ lab_networks.lan.cidr | ansible.utils.ipaddr('netmask') }}"
             bxpplatform.gateway: "{{ lab_lan1_gateway }}"
             bxpplatform.primaryDNS: "{{ lab_lan1_dns_ip }}"
             bxpplatform.searchDomains: "{{ lab_domain_name }}"
