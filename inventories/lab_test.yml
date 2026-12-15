@@ -8,11 +8,14 @@ all:
     lab_domain_name: "lab.test"
 
     # This is the new structure we're exploring
+    lab_network: "lan"                   # optional, so | default('lan'), must be one of the defined lab_networks below
+                                         # hosts will connect to this network, unless a host level var, say "lab_network: lan2" overrides it.
+                                         # This should allow more flexibility for defining labs with more complex networking layout
     lab_networks:
       wan:
         portgroup: "{{ vm_network }}"    # currently only used by pfsense and internal to the blueprint
       lan:
-        label:     "Mgmt Network"        # For use by the diagrammer
+        label:     "Mgmt Network"        # For use by the diagrammer, if undefined default to the network name, in this case 'lan'
         vlan:      4095                  # specify for labs with in-guest tagging, otherwise prep will auto-assign from a vlan pool
         portgroup: "{{ lab_name }}_net1" # we can keep the portgroup name
         cidr:      "192.168.0.0/24"      # this syntax is most familiar to people now
@@ -29,7 +32,11 @@ all:
     lab_lan1_dns_ip: "{{ lab_networks.lan.dns[0] }}"
     lab_lan2_portgroup: "{{ lab_networks.cluster_network.portgroup }}"
 
+    # both of these should be optional.
+    lab_domain_controller: "dc01"    # if undefined use the first dc
     lab_runner_hostname: "ansible"   # the lab runner (roles/configure_runner); the gateway forwards SSH to it
+                                     # if undefined use the ssh_jumphost on the gateway
+                                     # if both are undefined, there is no runner.
   children:
     pfsense:
       hosts:
