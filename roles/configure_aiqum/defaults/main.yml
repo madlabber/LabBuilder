@@ -17,6 +17,9 @@ aiqum_install_timeout: 5400                # seconds
 # start with the default "admin" password that has to be changed in the web UI.
 aiqum_umadmin_password: "{{ lab_password }}"
 
+# The lab network's DNS server, which main.yml passes: Unified Manager's DNS
+aiqum_dns_server: ""
+
 # ONTAP clusters to add as data sources. main.yml passes every vsims host with cluster_setup and a
 # cluster_mgmt_ip (see the play in main.yml). Each: {address, username, password}
 aiqum_clusters: []

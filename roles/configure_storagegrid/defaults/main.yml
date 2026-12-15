@@ -7,11 +7,13 @@ sg_files: "{{ playbook_dir }}/files/StorageGRID-Webscale-{{ sg_version }}/{{ 'rp
 sg_license_file: "{{ sg_files }}/NLF000000.txt"                     # the eval license in the archive
 sg_grid_name: "{{ lab_name }}"
 sg_site_name: "lab"
+# The lab network of the host this runs for (lab_networks): NTP, DNS and the grid network come from it
+sg_lab_network: "{{ lab_networks[lab_network | default('lan', true)] }}"
 # The lab gateway (pfSense, synced upstream). Not the DC: a Windows DC on its local clock answers with
 # a root dispersion of about 10 s, and the nodes' chrony rejects it, so the install waits for NTP forever.
-sg_ntp_servers: ["{{ lab_lan1_gateway }}"]
-sg_dns_servers: ["{{ lab_lan1_dns_ip }}"]
-sg_grid_networks: ["{{ (lab_lan1_gateway ~ '/' ~ lab_lan1_netmask_cidr) | ansible.utils.ipaddr('network/prefix') }}"]
+sg_ntp_servers: ["{{ sg_lab_network.gateway }}"]
+sg_dns_servers: ["{{ sg_lab_network.dns[0] }}"]
+sg_grid_networks: ["{{ sg_lab_network.cidr | ansible.utils.ipaddr('network/prefix') }}"]
 sg_ntp_primary_types: ["VM_Admin_Node", "VM_API_Gateway"]           # nodes that sync with sg_ntp_servers
 sg_workdir: /root/storagegrid                                       # on the lab runner: the script, its log and the recovery package
 sg_admin_wait: 60                                                   # minutes to wait for the primary admin node's installer

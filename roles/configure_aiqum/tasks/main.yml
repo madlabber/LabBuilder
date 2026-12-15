@@ -99,7 +99,7 @@
           echo {{ lookup('ansible.builtin.file', 'add_clusters.py') | b64encode }} | base64 -d > /root/labbuilder-aiqum-clusters.py
           export AIQUM_UMADMIN_PASSWORD={{ aiqum_umadmin_password | quote }}
           export AIQUM_CLUSTERS={{ aiqum_clusters_full | to_json | quote }}
-          export AIQUM_DNS_DOMAIN={{ lab_domain_name | quote }} AIQUM_DNS_SERVER={{ lab_lan1_dns_ip | quote }}
+          export AIQUM_DNS_DOMAIN={{ lab_domain_name | quote }} AIQUM_DNS_SERVER={{ aiqum_dns_server | quote }}
           export AIQUM_API_WAIT_MINUTES={{ aiqum_api_wait_minutes }}
           py=$(command -v python3 || echo /usr/libexec/platform-python)
           $py /root/labbuilder-aiqum-clusters.py > /var/log/labbuilder-aiqum-clusters.log 2>&1; rc=$?

@@ -4,24 +4,27 @@
 dns_server: "{{ lab_domain_controller | default('') }}"   # inventory host of the DNS server
 dns_server_type: windows
 
+# The lab network of the host this runs for (lab_networks): the defaults below come from it
+dns_lab_network: "{{ lab_networks[lab_network | default('lan', true)] }}"
+
 # Reached directly (WinRM) when it answers on dns_winrm_port; otherwise through the platform's guest
 # tools, which need dns_server to be a VM in this lab. A stage 2 lab's DNS server is the outer lab's
-# DC, not one of its own VMs, so without a dns_server it's lab_lan1_dns_ip. WinRM isn't tried when the
-# address is the lab gateway: pfSense DNS can't be managed yet.
-dns_server_address: "{{ (hostvars[dns_server] | default({})).ip_address | default('') if dns_server != '' else lab_lan1_dns_ip | default('') }}"
+# DC, not one of its own VMs, so without a dns_server it's the lab network's dns. WinRM isn't tried
+# when the address is the lab gateway: pfSense DNS can't be managed yet.
+dns_server_address: "{{ (hostvars[dns_server] | default({})).ip_address | default('') if dns_server != '' else (dns_lab_network.dns | default(['']))[0] }}"
 dns_winrm_port: 5985
 dns_username: Administrator                                 # the lab's login by default; set these when the
 dns_password: "{{ lab_password }}"                          # DNS server is in another domain
 
 dns_zone: "{{ lab_domain_name }}"                           # forward zone for the A records
-dns_network: "{{ (lab_lan1_gateway ~ '/' ~ lab_lan1_netmask_cidr) | ansible.utils.ipaddr('network/prefix') }}"   # its reverse zone
+dns_network: "{{ dns_lab_network.cidr | ansible.utils.ipaddr('network/prefix') }}"   # its reverse zone
 dns_reverse_zones: []                                       # more reverse zones, e.g. [ 192.168.10.0/24 ]
-dns_forwarder: "{{ lab_lan1_gateway }}"                     # outside lookups go to the lab gateway
+dns_forwarder: "{{ dns_lab_network.gateway }}"              # outside lookups go to the lab gateway
 
 # Where the lab's DC (the domain's time source) gets its time. The lab gateway (pfSense) by default:
 # left alone, the DC runs on its own clock, which NTP clients such as StorageGRID reject. Set it to
 # e.g. [ pool.ntp.org ] for an outside source, or [] to leave the DC as it is. Only a DC in this lab.
-dc_ntp_servers: ["{{ lab_lan1_gateway }}"]
+dc_ntp_servers: ["{{ dns_lab_network.gateway }}"]
 
 # Records: every host with an ip_address, each ONTAP cluster name (cluster_name ->
 # cluster_mgmt_ip), each HA partner (partner -> partner_ip), and any extra_dns_records on

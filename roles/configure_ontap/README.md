@@ -36,7 +36,7 @@ Everything a cluster can set (`inventories/test/configure_ontap.yml` uses most o
 | `nodes` | none | node names the cluster should have. One that is up but in no cluster yet is added to it; the rest of the role then waits for it. For a build that leaves nodes out, such as a second HA pair of sims |
 | `license_keys` | none | 28-character license keys, installed before anything else is configured. See Licenses below |
 | `license_files` | none | NetApp License Files (NLF) to install: a file name in the files folder, or a full path |
-| `ntp_servers` | `[lab_lan1_dns_ip]` | the cluster's NTP servers: the domain controller unless listed here. Servers are added, never removed; `[]` leaves the cluster's time alone |
+| `ntp_servers` | the lab network's first `dns` | the cluster's NTP servers: the domain controller unless listed here. Servers are added, never removed; `[]` leaves the cluster's time alone |
 | `aggregates` | none | data aggregates laid out by hand: `name`, `node`, `disk_count` (parity disks included), and optionally `raid_type`, `raid_size`, `disk_class`. One that exists is left alone; a larger `disk_count` adds disks |
 | `aggregate_auto_provision` | `false` | when the cluster has no data aggregate, create the ones ONTAP recommends from its spare disks. Off by default, so a cluster's disks are never taken unasked |
 | `broadcast_domains` | none | `name`, `ports` (`node:port`), `ipspace` (`Default`): ports to put in a broadcast domain first |
@@ -51,11 +51,11 @@ Each SVM:
 | `name` | required | |
 | `allowed_protocols` | `["nfs"]` | `nfs`, `cifs` (SMB), or both |
 | `aggr_list` | every data aggregate | aggregates the SVM may use |
-| `dns_domains`, `dns_servers` | `lab_domain_name`, `lab_lan1_dns_ip` | |
+| `dns_domains`, `dns_servers` | `lab_domain_name`, the lab network's first `dns` | |
 | `nfs` | `{ v3: true, v4: true, v41: true }` | the NFS service is started when `nfs` is an allowed protocol |
 | `cifs` | see SMB below | the CIFS server, created when `cifs` is an allowed protocol: `name`, `domain`, `username`, `password`, `ou` |
-| `lifs` | none | `name`, `address`, and optionally `netmask` (`lab_lan1_netmask_cidr`), `home_node` (the first node), `home_port` (`e0d`), `service_policy` (`default-data-files`) |
-| `export_policies` | one rule on `default` | `name` and `rules`: `rule_index`, `client_match`, `ro_rule`, `rw_rule`, `super_user_security`, `protocol`. Omitted, the `default` policy gets one rule that lets the lab LAN (`lab_lan1_gateway`'s /24) read and write |
+| `lifs` | none | `name`, `address`, and optionally `netmask` (the lab network's), `home_node` (the first node), `home_port` (`e0d`), `service_policy` (`default-data-files`) |
+| `export_policies` | one rule on `default` | `name` and `rules`: `rule_index`, `client_match`, `ro_rule`, `rw_rule`, `super_user_security`, `protocol`. Omitted, the `default` policy gets one rule that lets the lab network (its `cidr`) read and write |
 | `volumes` | none | `name`, and optionally `size` (100), `size_unit` (`gb`), `aggregate` (the first data aggregate), `junction_path` (`/<name>`), `export_policy` (`default`), `space_guarantee` (`none`), `snapshot_policy` (`default`), `unix_permissions`, `security_style` (`ntfs` on an SVM that allows `cifs` and not `nfs`; otherwise ONTAP's choice) |
 | `shares` | none | SMB shares: `name`, and optionally `path` (`/<name>`), `comment`, `continuously_available`, `unix_symlink` (`local`, `widelink` or `disable`) |
 

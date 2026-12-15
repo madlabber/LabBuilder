@@ -63,8 +63,8 @@
   <tr><td>Prism (cluster virtual IP)</td><td><code>https://{{ prism }}:9440</code></td></tr>
   <tr><td>Redundancy factor</td><td>RF{{ rf }}{% if rf == 1 %} (one copy of the data: no protection against a node or disk failure){% else %} (two copies of all data, on different nodes){% endif %}</td></tr>
   <tr><td>Hypervisor</td><td>AHV (el8.nutanix.20230302)</td></tr>
-  <tr><td>Lab network</td><td>{{ (lab_lan1_gateway.split('.'))[:3] | join('.') }}.0 / {{ lab_lan1_netmask_cidr }}, gateway {{ lab_lan1_gateway }}</td></tr>
-  <tr><td>DNS / NTP</td><td>{{ nutanix_dns_servers or lab_lan1_dns_ip }} (domain controller, {{ lab_domain_name }}) / {{ nutanix_ntp_servers or lab_lan1_gateway }} (lab gateway)</td></tr>
+  <tr><td>Lab network</td><td>{{ (vm_gateway.split('.'))[:3] | join('.') }}.0 / {{ nutanix_lan_prefix_len }}, gateway {{ vm_gateway }}</td></tr>
+  <tr><td>DNS / NTP</td><td>{{ nutanix_dns_servers }} (domain controller, {{ lab_domain_name }}) / {{ nutanix_ntp_servers or vm_gateway }} (lab gateway)</td></tr>
 </table>
 
 <h3>Nodes</h3>
@@ -79,8 +79,8 @@
 <h3>Other lab machines</h3>
 <table>
   <tr><th>Machine</th><th>IP</th><th>Use</th></tr>
-  <tr><td>gateway</td><td>{{ lab_lan1_gateway }}</td><td>pfSense: routing, NAT, NTP. Forwards RDP to the desktop, plus Prism (9440) and SSH (2222) to the first CVM{% if runners %}, and SSH ({{ lab_runner_port | default(22) }}) to the Ansible VM{% endif %}.</td></tr>
-  <tr><td>{{ lab_domain_controller }}</td><td>{{ lab_lan1_dns_ip }}</td><td>Active Directory and DNS for {{ lab_domain_name }}</td></tr>
+  <tr><td>gateway</td><td>{{ vm_gateway }}</td><td>pfSense: routing, NAT, NTP. Forwards RDP to the desktop, plus Prism (9440) and SSH (2222) to the first CVM{% if runners %}, and SSH ({{ lab_runner_port | default(22) }}) to the Ansible VM{% endif %}.</td></tr>
+  <tr><td>{{ lab_domain_controller }}</td><td>{{ nutanix_dns_servers }}</td><td>Active Directory and DNS for {{ lab_domain_name }}</td></tr>
 {% if desktop_ip %}
   <tr><td>desktop</td><td>{{ desktop_ip }}</td><td>This jump desktop: Chrome, PuTTY (saved sessions for the nodes, CVMs{% if vcs %}, vCenter, ESXi{% endif %})</td></tr>
 {% endif %}
@@ -143,8 +143,8 @@ cluster status</pre>
 <pre>cluster -s {{ nutanix_cvm_ips | join(',') }} \
   --cluster_name={{ nutanix_cluster_name }} \
 {% if nutanix_cluster_vip %}  --cluster_external_ip={{ nutanix_cluster_vip }} \
-{% endif %}  --dns_servers={{ nutanix_dns_servers or lab_lan1_dns_ip }} \
-  --ntp_servers={{ nutanix_ntp_servers or lab_lan1_gateway }} \
+{% endif %}  --dns_servers={{ nutanix_dns_servers }} \
+  --ntp_servers={{ nutanix_ntp_servers or vm_gateway }} \
   create</pre>
 <ul>
   <li><code>-s</code> lists the CVM IPs that make up the cluster.</li>
@@ -161,8 +161,8 @@ ncli host list | grep -E "Name|Hypervisor Address"</pre>
 <p>If you left out a setting in step 3, add it now:</p>
 <pre>ncli cluster edit-params new-name={{ nutanix_cluster_name }}
 ncli cluster set-external-ip-address external-ip-address={{ nutanix_cluster_vip or '&lt;virtual IP&gt;' }}
-ncli cluster add-to-name-servers servers={{ nutanix_dns_servers or lab_lan1_dns_ip }}
-ncli cluster add-to-ntp-servers servers={{ nutanix_ntp_servers or lab_lan1_gateway }}</pre>
+ncli cluster add-to-name-servers servers={{ nutanix_dns_servers }}
+ncli cluster add-to-ntp-servers servers={{ nutanix_ntp_servers or vm_gateway }}</pre>
 </div>
 
 <div class="note"><b>If the create fails:</b> read the last lines of the output, then <code>~/data/logs/genesis.out</code> on the CVM. Usual causes: a CVM that isn't up yet (wait, then run the command again) or a typo in an IP. Run <code>cluster status</code> before you retry. If the cluster was partly created, ask before you destroy anything.</div>
@@ -195,7 +195,7 @@ ncli cluster add-to-ntp-servers servers={{ nutanix_ntp_servers or lab_lan1_gatew
   <tr><td>Guest OS</td><td>Windows, Microsoft Windows Server 2019 (64-bit)</td><td>Linux, Debian GNU/Linux 12 (64-bit)</td></tr>
   <tr><td>Size</td><td>2 vCPU, 4 GB, 40 GB thin disk</td><td>1 vCPU, 2 GB, 16 GB thin disk</td></tr>
   <tr><td>CD/DVD</td><td>Datastore ISO File: <code>[datastore1] ISO/{{ win_iso or '&lt;Windows ISO&gt;' }}</code>, connected at power on</td><td>Datastore ISO File: <code>[datastore1] ISO/{{ lnx_iso or '&lt;Linux ISO&gt;' }}</code>, connected at power on</td></tr>
-  <tr><td>Address</td><td>static <code>{{ (lab_lan1_gateway.split('.'))[:3] | join('.') }}.42</code>, gateway {{ lab_lan1_gateway }}, DNS {{ lab_lan1_dns_ip }}</td><td>static <code>{{ (lab_lan1_gateway.split('.'))[:3] | join('.') }}.43</code>, same gateway and DNS</td></tr>
+  <tr><td>Address</td><td>static <code>{{ (vm_gateway.split('.'))[:3] | join('.') }}.42</code>, gateway {{ vm_gateway }}, DNS {{ nutanix_dns_servers }}</td><td>static <code>{{ (vm_gateway.split('.'))[:3] | join('.') }}.43</code>, same gateway and DNS</td></tr>
 </table>
 <ul>
   <li><b>Windows:</b> install <i>Windows Server 2019 Standard Evaluation (Desktop Experience)</i> and set the Administrator password. Then <b>VM &gt; Guest OS &gt; Install VMware Tools</b> and run the installer inside the guest. Set the static address, and enable Remote Desktop.</li>
@@ -240,7 +240,7 @@ ncli cluster add-to-ntp-servers servers={{ nutanix_ntp_servers or lab_lan1_gatew
 <p>When the plan shows <b>Ready to Cutover</b>, select the VMs and choose <b>Cutover</b>. Move shuts each VM down in vSphere, copies the last changes, creates it on AHV and powers it on there.</p>
 <ul>
   <li>In vCenter, win01 and lnx01 are now powered off and renamed with a Move suffix; in Prism (<b>VM &gt; Table</b>) they're running on AHV.</li>
-  <li>RDP to <code>{{ (lab_lan1_gateway.split('.'))[:3] | join('.') }}.42</code> and SSH to <code>{{ (lab_lan1_gateway.split('.'))[:3] | join('.') }}.43</code> again: same machines, same files, now on Nutanix.</li>
+  <li>RDP to <code>{{ (vm_gateway.split('.'))[:3] | join('.') }}.42</code> and SSH to <code>{{ (vm_gateway.split('.'))[:3] | join('.') }}.43</code> again: same machines, same files, now on Nutanix.</li>
   <li>Install Nutanix Guest Tools on them (next section, step 5) to finish the job.</li>
 </ul>
 </div>
@@ -310,7 +310,7 @@ ncli cluster add-to-ntp-servers servers={{ nutanix_ntp_servers or lab_lan1_gatew
 <div class="step">
 <h3>Sign in to Prism with Active Directory</h3>
 <ol>
-  <li><b>Settings &gt; Authentication &gt; + New Directory</b>: type Active Directory, name <code>lab</code>, domain <code>{{ lab_domain_name }}</code>, URL <code>ldap://{{ lab_lan1_dns_ip }}:389</code>. For the service account, use <code>administrator@{{ lab_domain_name }}</code> and the lab password.</li>
+  <li><b>Settings &gt; Authentication &gt; + New Directory</b>: type Active Directory, name <code>lab</code>, domain <code>{{ lab_domain_name }}</code>, URL <code>ldap://{{ nutanix_dns_servers }}:389</code>. For the service account, use <code>administrator@{{ lab_domain_name }}</code> and the lab password.</li>
   <li><b>Settings &gt; Role Mapping</b>: map the AD group <code>Domain Admins</code> to <b>Cluster Admin</b>.</li>
   <li>Sign out, then sign in as <code>administrator@{{ lab_domain_name }}</code>.</li>
 </ol>

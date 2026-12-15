@@ -42,7 +42,7 @@
   delegate_to: localhost
   when:
     - dns_server_address != ''
-    - dns_server_address != lab_lan1_gateway | default('')
+    - dns_server_address != dns_lab_network.gateway | default('')
 
 - name: Pick how to reach the DNS server
   ansible.builtin.set_fact:
@@ -58,7 +58,7 @@
     msg: >-
       No lab_domain_controller (dns_server) in this lab{{
       (', and ' ~ dns_server_address ~ ' is the lab gateway, whose DNS this role cannot manage yet')
-      if dns_server_address != '' and dns_server_address == lab_lan1_gateway | default('')
+      if dns_server_address != '' and dns_server_address == dns_lab_network.gateway | default('')
       else (', and ' ~ dns_server_address ~ ' does not answer on WinRM') if dns_server_address != '' else '' }},
       so its DNS records weren't added anywhere.
   when: dns_via == ''

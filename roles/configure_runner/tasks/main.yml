@@ -22,7 +22,7 @@
       ansible.builtin.include_tasks: "{{ playbook_dir }}/tasks/{{ host_type }}/gateway_wan.yml"
       vars:
         gateway_vm_name: "{{ lab_prefix | default('') }}gateway"
-        gateway_lan_prefix: "{{ (lab_lan1_gateway.split('.'))[:3] | join('.') }}."
+        gateway_lan_prefix: "{{ (runner_gateway.split('.'))[:3] | join('.') }}."
 
     # From here on this host is reached through the gateway (other roles use tasks/lab_runner.yml)
     - name: Reach the runner through the gateway ({{ gateway_wan_ip }}:{{ lab_runner_port | default(22) }})

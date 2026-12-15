@@ -95,8 +95,7 @@
                  + (['datastore ' ~ lab_vm_datastore ~ ' (lab_vm_datastore): not there, or not accessible']
                     if lab_vm_datastore not in check_names and not check_prep_datastore else [])
                  + (['network ' ~ vm_network ~ ' (vm_network): not there']
-                    if check_networks and vm_network not in check_networks else [])
-                 + check_lan_unset | map('regex_replace', '$', ': uses a variable the blueprint does not set') }}
+                    if check_networks and vm_network not in check_networks else []) }}
             check_notes: >-
               {{ check_notes
                  + (['datastore ' ~ lab_vm_datastore ~ ': not there yet, make prep creates it']
@@ -120,13 +119,6 @@
                  | map(attribute='portgroup')
                  + check_dvs_portgroups.dvs_portgroup_info | default({}) | dict2items | map(attribute='value') | flatten
                  | map(attribute='portgroup_name') }}
-            check_lan_names: "{{ query('ansible.builtin.varnames', '^lab_lan[0-9]+_portgroup$') }}"
-            # Set from another variable that isn't there
-            check_lan_unset: >-
-              {%- set unset = [] -%}
-              {%- for name in check_lan_names if lookup('ansible.builtin.vars', name) is not defined -%}
-              {%- set _ = unset.append(name) -%}
-              {%- endfor -%}
-              {{ unset }}
+            # the port groups make prep creates (tasks/lab_networks.yml checks each network has one)
             check_lab_networks: >-
-              {{ query('ansible.builtin.vars', *(check_lan_names | difference(check_lan_unset))) | select | unique }}
+              {{ lab_networks | dict2items | rejectattr('key', 'eq', 'wan') | map(attribute='value.portgroup') | unique }}

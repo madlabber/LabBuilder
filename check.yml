@@ -40,9 +40,8 @@
     - "{{ lookup('ansible.builtin.first_found', [secrets, 'vars/' ~ (secrets | basename)], errors='ignore') }}"
     - "{{ lookup('ansible.builtin.first_found', [mainvars, 'vars/' ~ (mainvars | basename)], errors='ignore') }}"
   tasks:
-    - name: Set the lab_lanN variables from lab_networks
+    - name: Set lab_networks
       ansible.builtin.include_tasks: tasks/lab_networks.yml
-      when: lab_networks is defined
 
     - name: List the files each host needs
       block:

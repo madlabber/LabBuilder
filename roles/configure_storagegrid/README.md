@@ -59,8 +59,8 @@ A grid needs at least 3 storage nodes. `inventories/lab_test_sgws.yml` is the fu
 | `sg_version` | `ovf_version`, else `12.0.0` | picks `files/StorageGRID-Webscale-<version>/vsphere` |
 | `sg_grid_name` | `lab_name` | |
 | `sg_site_name` | `lab` | |
-| `sg_ntp_servers` | `[lab_lan1_gateway]` | pfSense. Not the Windows DC: it runs on its local clock, and chrony rejects it, so the install waits for NTP forever |
-| `sg_dns_servers` | `[lab_lan1_dns_ip]` | |
+| `sg_ntp_servers` | the lab network's `gateway` | pfSense. Not the Windows DC: it runs on its local clock, and chrony rejects it, so the install waits for NTP forever |
+| `sg_dns_servers` | the lab network's first `dns` | |
 | `sg_grid_networks` | the lab LAN | |
 | `sg_s3_endpoint_name` / `_port` | `S3` / `10443` | |
 | `sg_tenants` | `[]` | S3 tenant accounts: `name`, `buckets`, `quota_gb` |
