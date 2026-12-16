@@ -207,6 +207,20 @@
   #   when:
   #    - host_type == 'vmw'
   #    - lab_lan2_portgroup|default('') != ""
+  - name: Check if Lab Volume exists
+    na_ontap_volume:
+      state: present
+      name: "{{ lab_vm_datastore }}"
+      vserver: "{{ ontap_svm_name }}"
+      hostname: "{{ ontap_address }}"
+      username: "{{ ontap_username | default('admin') }}"
+      password: "{{ ontap_password }}"
+      https: true
+      validate_certs: false
+    register: volume_info
+    ignore_errors: true
+    when:
+      - ontap_address | default('') != ""
 
   - name: Create Lab Volume
     na_ontap_volume:
@@ -225,7 +239,9 @@
       https: true
       validate_certs: false
     when:
-      - ontap_address|default('') != ""
+      - ontap_address | default('') != ""
+      - volume_info.failed is defined and volume_info.failed
+      - volume_info.volume is not defined
 
   - name: Mount NFS labs datastore to ESXi
     vmware_host_datastore:
@@ -241,7 +257,7 @@
       nfs_ro: false
       state: present
     delegate_to: localhost
-    with_items: "{{cluster_hosts}}"
+    with_items: "{{cluster_hosts | default([esxi_hostname])}}"
     when:
       - host_type == 'vmw'
       - esxi_hostname|default('') != ""
