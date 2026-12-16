@@ -31,6 +31,8 @@
     set_fact:
       host_type: "vmw"
       vswitch: "{{ lab_vswitch | default(esxi_vswitch)}}"
+      # The lab's networks go on a distributed switch (tasks/vmw/vds_info.yml), or on vswitch
+      use_vds: "{{ lab_dvswitch | default('', true) != '' and vcenter_address | default('', true) != '' }}"
     when:
       - (vcenter_address | default('', true)) != '' or (esxi_address | default('', true)) != ''
 
@@ -94,6 +96,12 @@
         or esxi_address for standalone ESXi preparation.
     when: host_type == 'vmw'
 
+  - name: Create the lab's networks on a distributed switch
+    ansible.builtin.include_tasks: "{{ project_root }}/tasks/vmw/vds_networks.yml"
+    when:
+      - host_type == 'vmw'
+      - use_vds
+
   - name: Gather existing vSwitch info for target ESXi hosts
     community.vmware.vmware_vswitch_info:
       hostname: "{{ vcenter_address | default(esxi_address, true) }}"
@@ -106,6 +114,7 @@
     delegate_to: localhost
     when:
       - host_type == 'vmw'
+      - not use_vds
 
   - name: Configure Standard vSwitch with MTU 9000 and Security Policies
     community.vmware.vmware_vswitch:
@@ -128,8 +137,10 @@
       # missed, nics became [], and the vSwitch lost its uplinks.
       host_vswitches: "{{ item.hosts_vswitch_info | default({}) | dict2items | map(attribute='value') | first | default({}) }}"
     delegate_to: localhost
-    when: host_type == 'vmw'
-    loop: "{{ vswitch_info_results.results }}"
+    when:
+      - host_type == 'vmw'
+      - not use_vds
+    loop: "{{ vswitch_info_results.results | default([]) }}"
     loop_control:
       label: "{{ item.item }}"
 
@@ -144,42 +155,50 @@
     run_once: true
     delegate_to: localhost
     register: portgroupinfo
-    when: host_type == 'vmw'
+    when:
+      - host_type == 'vmw'
+      - not use_vds
 
+  # From every host in the cluster. If a port group has a different VLAN on another host, the first
+  # host's is kept.
   - name: get used vlans and existing portgroups
     set_fact:
       all_vlans: "{{ lookup('sequence', 'start='+ vlan_start|string +' count='+ vlan_count|string, wantlist=true)|map('int') }}"
       used_vlans: >-
         {{
-          portgroupinfo.hosts_portgroup_info[portgroupinfo.hosts_portgroup_info|first]
+          portgroupinfo.hosts_portgroup_info | dict2items | map(attribute='value') | flatten
           | selectattr('vswitch', 'eq', vswitch)
           | map(attribute='vlan_id')
           | list
         }}
       existing_pg_vlans: >-
         {{
-          portgroupinfo.hosts_portgroup_info[portgroupinfo.hosts_portgroup_info|first]
+          portgroupinfo.hosts_portgroup_info | dict2items | map(attribute='value') | flatten
           | selectattr('vswitch', 'eq', vswitch)
-          | items2dict(key_name='portgroup', value_name='vlan_id')
+          | reverse | items2dict(key_name='portgroup', value_name='vlan_id')
         }}
-    when: host_type == 'vmw'
+    when:
+      - host_type == 'vmw'
+      - not use_vds
 
   - name: get unused vlans
     set_fact:
       unused_vlans: "{{ all_vlans | difference(used_vlans) | sort }}"
     run_once: true
-    when: host_type == 'vmw'
+    when:
+      - host_type == 'vmw'
+      - not use_vds
 
   # One port group per lab network but wan, in the order they're written. Its VLAN is the network's
-  # vlan, else the one the port group already has, else the next free one from the pool.
+  # vlan, else the one the port group already has, else the next free one from the pool. Only on the
+  # hosts that got the vSwitch above: the cluster may have others.
   - name: VM Portgroup for each lab network
     community.vmware.vmware_portgroup:
       hostname: "{{ vcenter_address|default(esxi_address, true) }}"
       username: "{{ vcenter_username|default(esxi_username, true) }}"
       password: "{{ vcenter_password|default(esxi_password, true) }}"
       validate_certs: false
-      cluster_name: "{{ vcenter_cluster_name if vcenter_cluster_name else omit }}"
-      hosts: "{{ omit if vcenter_cluster_name else vmw_hosts }}"
+      hosts: "{{ vmw_hosts }}"
       switch: "{{ vswitch }}"
       portgroup: "{{ item.value.portgroup }}"
       vlan_id: "{{ (item.value.vlan | default('', true)) or (existing_pg_vlans[item.value.portgroup] | default(unused_vlans[lan_index])) }}"
@@ -190,6 +209,7 @@
       label: "{{ item.key }}"
     when:
       - host_type == 'vmw'
+      - not use_vds
       - item.value.portgroup | default('') != ""
 
 
@@ -260,7 +280,30 @@
     with_items: "{{cluster_hosts | default([esxi_hostname])}}"
     when:
       - host_type == 'vmw'
+      - not use_vds
       - esxi_hostname|default('') != ""
+      - ontap_address|default('') != ""
+
+  # On a distributed switch the lab can run on any of the cluster's hosts, so they all need its
+  # datastore. Through vCenter, which needs no login to each host.
+  - name: Mount NFS labs datastore to every host in the cluster
+    community.vmware.vmware_host_datastore:
+      hostname: "{{ vcenter_address }}"
+      username: "{{ vcenter_username }}"
+      password: "{{ vcenter_password }}"
+      esxi_hostname: "{{ item }}"
+      validate_certs: false
+      datastore_name: "{{ lab_vm_datastore }}"
+      datastore_type: 'nfs'
+      nfs_server: '{{ ontap_svm_address }}'
+      nfs_path: "/{{ ontap_vol_labs }}/{{ lab_vm_datastore }}"
+      nfs_ro: false
+      state: present
+    delegate_to: localhost
+    loop: "{{ lab_vds_hosts | default([]) }}"
+    when:
+      - host_type == 'vmw'
+      - use_vds
       - ontap_address|default('') != ""
 
   # The datastore is mounted on each ESXi host directly, and vCenter lists it a little later. A build

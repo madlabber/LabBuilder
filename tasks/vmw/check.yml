@@ -67,6 +67,13 @@
           register: check_dvs_portgroups
           when: check_vc
 
+        - name: Check the distributed switch for the lab's networks
+          ansible.builtin.include_tasks: vds_info.yml
+          when:
+            - check_vc
+            - lab_dvswitch | default('', true) != ''
+            - check_cluster in check_clusters.clusters | default({})
+
         - name: Look for the files on {{ iso_datastore }}
           community.vmware.vsphere_file:
             datacenter: "{{ check_datacenter }}"
@@ -95,7 +102,8 @@
                  + (['datastore ' ~ lab_vm_datastore ~ ' (lab_vm_datastore): not there, or not accessible']
                     if lab_vm_datastore not in check_names and not check_prep_datastore else [])
                  + (['network ' ~ vm_network ~ ' (vm_network): not there']
-                    if check_networks and vm_network not in check_networks else []) }}
+                    if check_networks and vm_network not in check_networks else [])
+                 + lab_vds_problems | default([]) }}
             check_notes: >-
               {{ check_notes
                  + (['datastore ' ~ lab_vm_datastore ~ ': not there yet, make prep creates it']

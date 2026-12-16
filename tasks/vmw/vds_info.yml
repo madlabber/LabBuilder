@@ -1,0 +1,81 @@
+---
+# The distributed switch (VDS) a lab's networks go on, when lab_dvswitch is set (vars/main.yml):
+#   - most labs: port groups on lab_dvswitch, each with a free VLAN
+#   - a lab with its own lab_vswitch, or a vlan on any of its networks: a VDS of its own, without
+#     physical NICs, so its VLANs can't meet the real ones or another lab's
+# Reads only. LabBuilder marks what it makes, and changes or removes only what has this lab's mark.
+#   in:  lab_dvswitch, lab_name, lab_vswitch (optional), lab_networks, the vcenter_* settings
+#   out: lab_vds_private, lab_vds_name, lab_vds_mark, lab_vds_networks (all but wan, and
+#        vm_network if the lab is on it), lab_vds_hosts (the cluster's hosts), lab_vds_switches (by name), lab_vds_portgroups,
+#        lab_vds_standard (standard port groups), lab_vds_problems
+- name: Set the lab's distributed switch
+  ansible.builtin.set_fact:
+    lab_vds_private: "{{ lab_vds_own }}"
+    lab_vds_name: "{{ lab_vswitch | default(lab_name, true) if lab_vds_own else lab_dvswitch }}"
+    lab_vds_mark: "LabBuilder {{ lab_name }}"
+    lab_vds_networks: >-
+      {{ lab_networks | dict2items | rejectattr('key', 'eq', 'wan')
+         | rejectattr('value.portgroup', 'eq', vm_network | default('')) }}
+  vars:
+    lab_vds_own: >-
+      {{ lab_vswitch | default('', true) != ''
+         or lab_networks | dict2items | rejectattr('key', 'eq', 'wan')
+            | selectattr('value.vlan', 'defined') | selectattr('value.vlan') | list | length > 0 }}
+
+- name: Read the cluster's networks
+  module_defaults:
+    group/community.vmware.vmware:
+      hostname: "{{ vcenter_address }}"
+      username: "{{ vcenter_username }}"
+      password: "{{ vcenter_password }}"
+      validate_certs: false
+  block:
+    - name: List the cluster's hosts
+      community.vmware.vmware_cluster_info:
+        cluster_name: "{{ vcenter_cluster }}"
+      register: lab_vds_cluster
+
+    - name: List the distributed switches
+      community.vmware.vmware_dvswitch_info:
+      register: lab_vds_switch_info
+
+    - name: List the distributed port groups
+      community.vmware.vmware_dvs_portgroup_info:
+        datacenter: "{{ vcenter_datacenter }}"
+        show_vlan_info: true
+      register: lab_vds_portgroup_info
+
+    - name: List the standard port groups
+      community.vmware.vmware_portgroup_info:
+        cluster_name: "{{ vcenter_cluster }}"
+      register: lab_vds_standard_info
+
+- name: Keep the cluster's networks
+  ansible.builtin.set_fact:
+    lab_vds_hosts: "{{ lab_vds_cluster.clusters[vcenter_cluster].hosts | map(attribute='name') | sort }}"
+    lab_vds_switches: >-
+      {{ dict(lab_vds_switch_info.distributed_virtual_switches | map(attribute='configure.name')
+              | zip(lab_vds_switch_info.distributed_virtual_switches)) }}
+    lab_vds_portgroups: "{{ lab_vds_portgroup_info.dvs_portgroup_info | dict2items | map(attribute='value') | flatten }}"
+    lab_vds_standard: "{{ lab_vds_standard_info.hosts_portgroup_info | dict2items | map(attribute='value') | flatten }}"
+
+- name: Look for what would stop the lab from using them
+  ansible.builtin.set_fact:
+    lab_vds_problems: >-
+      {{ (['distributed switch ' ~ lab_dvswitch ~ ' (lab_dvswitch): not there'] if lab_dvswitch not in lab_vds_switches else
+          lab_vds_hosts | difference(lab_vds_switches[lab_dvswitch].configure.hosts)
+          | map('regex_replace', '^', 'host ') | map('regex_replace', '$', ': not on distributed switch ' ~ lab_dvswitch))
+         + (['distributed switch ' ~ lab_vds_name ~ ': LabBuilder did not make it for this lab']
+            if lab_vds_private and lab_vds_name in lab_vds_switches and not lab_vds_own_switch else [])
+         + (lab_vds_portgroups | selectattr('portgroup_name', 'in', lab_vds_names)
+            | rejectattr('description', 'eq', lab_vds_mark) | map(attribute='portgroup_name')
+            | map('regex_replace', '^', 'distributed port group ')
+            | map('regex_replace', '$', ': LabBuilder did not make it for this lab'))
+         + (lab_vds_standard | map(attribute='portgroup') | unique | intersect(lab_vds_names)
+            | map('regex_replace', '^', 'port group ')
+            | map('regex_replace', '$', ': already on a standard switch, remove it to use ' ~ lab_vds_name)) }}
+  vars:
+    lab_vds_names: "{{ lab_vds_networks | map(attribute='value.portgroup') }}"
+    lab_vds_own_switch: >-
+      {{ lab_vds_name != lab_dvswitch
+         and lab_vds_switches[lab_vds_name].configure.settings.properties.administratorContact.name == lab_vds_mark }}

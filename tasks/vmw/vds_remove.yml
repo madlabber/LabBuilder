@@ -1,0 +1,49 @@
+---
+# Teardown: remove the lab's networks from the distributed switches (tasks/vmw/vds_info.yml). Only
+# what has this lab's mark goes: never the wan network, lab_dvswitch itself, or a port group someone
+# else made. vCenter refuses to remove one that still has a VM on it.
+- name: Read the distributed switches
+  ansible.builtin.include_tasks: vds_info.yml
+
+- name: Remove the lab's networks
+  module_defaults:
+    group/community.vmware.vmware:
+      hostname: "{{ vcenter_address }}"
+      username: "{{ vcenter_username }}"
+      password: "{{ vcenter_password }}"
+      validate_certs: false
+  block:
+    - name: Remove the lab's distributed port groups
+      community.vmware.vmware_dvs_portgroup:
+        switch_name: "{{ lab_vds_name }}"
+        portgroup_name: "{{ item }}"
+        vlan_id: "0"
+        port_binding: static
+        state: absent
+      loop: >-
+        {{ lab_vds_portgroups | selectattr('dvswitch_name', 'eq', lab_vds_name)
+           | selectattr('description', 'eq', lab_vds_mark) | map(attribute='portgroup_name')
+           | intersect(lab_vds_networks | map(attribute='value.portgroup')) }}
+
+    - name: Remove the lab's own distributed switch ({{ lab_vds_name }})
+      when:
+        - lab_vds_private
+        - lab_vds_name != lab_dvswitch
+        - lab_vds_name in lab_vds_switches
+        - lab_vds_switches[lab_vds_name].configure.settings.properties.administratorContact.name == lab_vds_mark
+        # nobody else's port group is on it
+        - lab_vds_portgroups | selectattr('dvswitch_name', 'eq', lab_vds_name) | rejectattr('description', 'eq', lab_vds_mark)
+          | rejectattr('portgroup_name', 'search', '-DVUplinks-') | list | length == 0
+      block:
+        - name: Take the hosts off it
+          community.vmware.vmware_dvs_host:
+            esxi_hostname: "{{ item }}"
+            switch_name: "{{ lab_vds_name }}"
+            state: absent
+          loop: "{{ lab_vds_switches[lab_vds_name].configure.hosts }}"
+
+        - name: Remove it
+          community.vmware.vmware_dvswitch:
+            datacenter_name: "{{ vcenter_datacenter }}"
+            switch_name: "{{ lab_vds_name }}"
+            state: absent
