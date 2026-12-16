@@ -44,7 +44,7 @@ all:
             org.linuxdistx.IPV6Auto: false
             org.linuxdistx.HostFQDN: "aiqum.lab.local"
             org.linuxdistx.IPAddress: "{{ip_address}}"
-            org.linuxdistx.NetworkMask: "{{lab_lan1_netmask}}"
+            org.linuxdistx.NetworkMask: "{{ lab_networks.lan.cidr | ansible.utils.ipaddr('netmask') }}"
             org.linuxdistx.Gateway: "{{lab_lan1_gateway}}"
             org.linuxdistx.PrimaryDNS: "{{lab_lan1_dns_ip}}"
             org.linuxdistx.SecondaryDNS: "{{lab_dc01_ip}}"

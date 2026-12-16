@@ -100,7 +100,7 @@ all:
           lifs:
             - name: cluster01_01_ic
               address: "192.168.0.113"
-              netmask: "255.255.255.0"             # defaults to lab_lan1_netmask if omitted
+              netmask: "255.255.255.0"             # defaults to the lab network's netmask if omitted
               home_node: "cluster01-01"            # defaults to the first node if omitted
               home_port: "e0d"                     # defaults to e0d if omitted
               service_policy: "default-intercluster"   # the default for a cluster LIF
