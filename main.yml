@@ -774,7 +774,7 @@
         stage2_vm_name: "{{lab_prefix | default('')}}{{inventory_hostname}}"
 
 # make lab with state=absent: the lab's VMs are gone, so its networks on a distributed switch go too
-# (lab_dvswitch). Not for part of a lab: with limit, localhost isn't in the run.
+# (vswitch_type: distributed). Not for part of a lab: with limit, localhost isn't in the run.
 - name: Remove the lab's networks
   hosts: localhost
   gather_facts: false
@@ -786,7 +786,7 @@
     - name: Remove the lab's networks from the distributed switches
       when:
         - state | default('present') == 'absent'
-        - lab_dvswitch | default('', true) != ''
+        - vswitch_type | default('standard', true) == 'distributed'
         - vcenter_address | default('', true) != ''
       block:
         - name: Set lab_networks

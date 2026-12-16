@@ -71,7 +71,7 @@
           ansible.builtin.include_tasks: vds_info.yml
           when:
             - check_vc
-            - lab_dvswitch | default('', true) != ''
+            - vswitch_type | default('standard', true) == 'distributed'
             - check_cluster in check_clusters.clusters | default({})
 
         - name: Look for the files on {{ iso_datastore }}

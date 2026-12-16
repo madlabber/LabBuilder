@@ -48,9 +48,10 @@ iso_datastore: "datastore1"
 ## Default vswitch for new portgroups
 esxi_vswitch: "vSwitch1"
 
-## With vCenter, labs can use a distributed switch instead, so they run on any host in the cluster.
-## Every host must be on it. A lab with its own VLANs gets a distributed switch of its own:
-# lab_dvswitch: "DSwitch1"
+## standard (default) or distributed. With vCenter, distributed puts the lab networks on the
+## distributed switch named by esxi_vswitch, so labs run on any host in the cluster. Every host
+## must be on it. A lab with its own VLANs gets a distributed switch of its own.
+# vswitch_type: "standard"
 
 ## Default network for new VMs
 vm_network: "VM Network"

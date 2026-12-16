@@ -118,13 +118,14 @@ The hosts connect to the network named by `lab_network` (default `lan`). A host 
 ### Distributed switches
 With vCenter, a lab's networks can go on a distributed switch (VDS) instead of a standard vSwitch, so the lab builds and runs on any host in the cluster. Set it in `vars/main.yml`:
 ```
-lab_dvswitch: "DSwitch1"
+vswitch_type: "distributed"     # standard (default) or distributed
+esxi_vswitch: "DSwitch1"        # the switch, in both cases
 ```
-Every host in the cluster must be on that switch, it must be version 6.6 or later, and the VLANs in the pool (`vlan_start`, `vlan_count`) must be free and reach every host. Without `lab_dvswitch`, labs use `esxi_vswitch` as before.
+Every host in the cluster must be on that switch, it must be version 6.6 or later, and the VLANs in the pool (`vlan_start`, `vlan_count`) must be free and reach every host.
 
-- `make prep` makes a port group for each lab network on `lab_dvswitch`, with a free VLAN from the pool. A blueprint with its own `lab_vswitch`, or a `vlan` on any of its networks, gets a distributed switch of its own without physical NICs, so its VLANs can't meet the real ones. That switch has one host until `make post`, because the lab's VMs only reach each other on the same host.
+- `make prep` makes a port group for each lab network on `esxi_vswitch`, with a free VLAN from the pool. A blueprint with its own `lab_vswitch`, or a `vlan` on any of its networks (in-guest VLAN tagging), gets a distributed switch of its own without physical NICs, so its VLANs can't meet the real ones. That switch has one host until `make post`, because the lab's VMs only reach each other on the same host.
 - `make post` keeps the lab on one host, and lets it move when that host fails or goes into maintenance.
-- `make lab <blueprint> state=absent` removes the lab's networks after its VMs. It only removes what LabBuilder made for that lab, and never the WAN network or `lab_dvswitch` itself.
+- `make lab <blueprint> state=absent` removes the lab's networks after its VMs. It only removes what LabBuilder made for that lab, and never the WAN network or `esxi_vswitch` itself.
 
 A lab that already has standard port groups keeps them: remove them before `make prep` to move it to the distributed switch.
 

@@ -17,13 +17,13 @@
       password: "{{ vcenter_password }}"
       validate_certs: false
   block:
-    # The same version as lab_dvswitch, which every host in the cluster supports. Nested ESXi and
+    # The same version as esxi_vswitch, which every host in the cluster supports. Nested ESXi and
     # in-guest VLANs need the 9000 MTU.
     - name: Create the lab's own distributed switch ({{ lab_vds_name }})
       community.vmware.vmware_dvswitch:
         datacenter_name: "{{ vcenter_datacenter }}"
         switch_name: "{{ lab_vds_name }}"
-        switch_version: "{{ lab_vds_switches[lab_dvswitch].configure.settings.properties.general.version }}"
+        switch_version: "{{ lab_vds_switches[esxi_vswitch].configure.settings.properties.general.version }}"
         mtu: 9000
         uplink_quantity: 1
         contact:

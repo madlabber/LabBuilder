@@ -1,17 +1,17 @@
 ---
-# The distributed switch (VDS) a lab's networks go on, when lab_dvswitch is set (vars/main.yml):
-#   - most labs: port groups on lab_dvswitch, each with a free VLAN
+# The distributed switch (VDS) a lab's networks go on, with vswitch_type: distributed (vars/main.yml):
+#   - most labs: port groups on esxi_vswitch, each with a free VLAN
 #   - a lab with its own lab_vswitch, or a vlan on any of its networks: a VDS of its own, without
 #     physical NICs, so its VLANs can't meet the real ones or another lab's
 # Reads only. LabBuilder marks what it makes, and changes or removes only what has this lab's mark.
-#   in:  lab_dvswitch, lab_name, lab_vswitch (optional), lab_networks, the vcenter_* settings
+#   in:  esxi_vswitch, lab_name, lab_vswitch (optional), lab_networks, the vcenter_* settings
 #   out: lab_vds_private, lab_vds_name, lab_vds_mark, lab_vds_networks (all but wan, and
 #        vm_network if the lab is on it), lab_vds_hosts (the cluster's hosts), lab_vds_switches (by name), lab_vds_portgroups,
 #        lab_vds_standard (standard port groups), lab_vds_problems
 - name: Set the lab's distributed switch
   ansible.builtin.set_fact:
     lab_vds_private: "{{ lab_vds_own }}"
-    lab_vds_name: "{{ lab_vswitch | default(lab_name, true) if lab_vds_own else lab_dvswitch }}"
+    lab_vds_name: "{{ lab_vswitch | default(lab_name, true) if lab_vds_own else esxi_vswitch }}"
     lab_vds_mark: "LabBuilder {{ lab_name }}"
     lab_vds_networks: >-
       {{ lab_networks | dict2items | rejectattr('key', 'eq', 'wan')
@@ -62,9 +62,9 @@
 - name: Look for what would stop the lab from using them
   ansible.builtin.set_fact:
     lab_vds_problems: >-
-      {{ (['distributed switch ' ~ lab_dvswitch ~ ' (lab_dvswitch): not there'] if lab_dvswitch not in lab_vds_switches else
-          lab_vds_hosts | difference(lab_vds_switches[lab_dvswitch].configure.hosts)
-          | map('regex_replace', '^', 'host ') | map('regex_replace', '$', ': not on distributed switch ' ~ lab_dvswitch))
+      {{ (['distributed switch ' ~ esxi_vswitch ~ ' (esxi_vswitch): not there'] if esxi_vswitch not in lab_vds_switches else
+          lab_vds_hosts | difference(lab_vds_switches[esxi_vswitch].configure.hosts)
+          | map('regex_replace', '^', 'host ') | map('regex_replace', '$', ': not on distributed switch ' ~ esxi_vswitch))
          + (['distributed switch ' ~ lab_vds_name ~ ': LabBuilder did not make it for this lab']
             if lab_vds_private and lab_vds_name in lab_vds_switches and not lab_vds_own_switch else [])
          + (lab_vds_portgroups | selectattr('portgroup_name', 'in', lab_vds_names)
@@ -77,5 +77,5 @@
   vars:
     lab_vds_names: "{{ lab_vds_networks | map(attribute='value.portgroup') }}"
     lab_vds_own_switch: >-
-      {{ lab_vds_name != lab_dvswitch
+      {{ lab_vds_name != esxi_vswitch
          and lab_vds_switches[lab_vds_name].configure.settings.properties.administratorContact.name == lab_vds_mark }}

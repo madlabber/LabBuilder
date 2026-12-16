@@ -32,7 +32,7 @@
       host_type: "vmw"
       vswitch: "{{ lab_vswitch | default(esxi_vswitch)}}"
       # The lab's networks go on a distributed switch (tasks/vmw/vds_info.yml), or on vswitch
-      use_vds: "{{ lab_dvswitch | default('', true) != '' and vcenter_address | default('', true) != '' }}"
+      use_vds: "{{ vswitch_type | default('standard', true) == 'distributed' and vcenter_address | default('', true) != '' }}"
     when:
       - (vcenter_address | default('', true)) != '' or (esxi_address | default('', true)) != ''
 
@@ -94,6 +94,13 @@
       fail_msg: >-
         Set cluster_hosts for vCenter cluster preparation, or set esxi_hostname
         or esxi_address for standalone ESXi preparation.
+    when: host_type == 'vmw'
+
+  - name: Check vswitch_type
+    ansible.builtin.assert:
+      that: vswitch_type | default('standard', true) in ['standard', 'distributed']
+      fail_msg: "vswitch_type must be standard or distributed, not {{ vswitch_type | default('') }}"
+      quiet: true
     when: host_type == 'vmw'
 
   - name: Create the lab's networks on a distributed switch
@@ -211,6 +218,9 @@
       - host_type == 'vmw'
       - not use_vds
       - item.value.portgroup | default('') != ""
+      # Already there, and maybe on a distributed switch: a standard port group with its name would
+      # take its place without reaching the network
+      - item.value.portgroup != vm_network | default('')
 
 
   # - name: VM Portgroup to all hosts in a cluster

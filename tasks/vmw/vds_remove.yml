@@ -1,6 +1,6 @@
 ---
 # Teardown: remove the lab's networks from the distributed switches (tasks/vmw/vds_info.yml). Only
-# what has this lab's mark goes: never the wan network, lab_dvswitch itself, or a port group someone
+# what has this lab's mark goes: never the wan network, esxi_vswitch itself, or a port group someone
 # else made. vCenter refuses to remove one that still has a VM on it.
 - name: Read the distributed switches
   ansible.builtin.include_tasks: vds_info.yml
@@ -28,7 +28,7 @@
     - name: Remove the lab's own distributed switch ({{ lab_vds_name }})
       when:
         - lab_vds_private
-        - lab_vds_name != lab_dvswitch
+        - lab_vds_name != esxi_vswitch
         - lab_vds_name in lab_vds_switches
         - lab_vds_switches[lab_vds_name].configure.settings.properties.administratorContact.name == lab_vds_mark
         # nobody else's port group is on it
