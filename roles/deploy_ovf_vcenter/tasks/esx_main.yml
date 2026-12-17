@@ -2,7 +2,7 @@
 # When the target is an ESXi server the user configurable setting is not enforced
 # And all vars must be set during deploy, and deploy must power on the VM
 # otherwise the vars will not persist
-- #community.vmware.vmware_deploy_ovf:
+#- #community.vmware.vmware_deploy_ovf:
 - vmware_deploy_ovf:
     hostname: '{{ esxi_address }}'
     username: '{{ esxi_username }}'
@@ -26,7 +26,7 @@
       guestinfo.cis.appliance.net.mode: '{{vm_net_mode}}' # static or dhcp
       guestinfo.cis.appliance.net.addr: '{{ vm_address }}' 
       guestinfo.cis.appliance.net.pnid: "{{ vm_fqdn|default(vm_address) }}" # FQDN of vcenter server
-      guestinfo.cis.appliance.net.prefix: '{{ vm_netmask_cidr }}' # netmask length, CIDR notation, i.e. '24'
+      guestinfo.cis.appliance.net.prefix: '{{ vm_netmask_cidr | string }}' # netmask length, CIDR notation, i.e. '24'
       guestinfo.cis.appliance.net.gateway: '{{ vm_gateway }}' 
       guestinfo.cis.appliance.net.dns.servers: '{{ vm_dns_server }}' # Comma separated list of IP addresses of DNS servers.
       guestinfo.cis.appliance.root.passwd: '{{ vm_password }}' 
