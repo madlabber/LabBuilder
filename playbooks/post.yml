@@ -18,6 +18,45 @@
         {%- endif -%}
       {%- endfor -%}
       {{ vms | unique | list }}
+    # VMs joined by a serial port: a named pipe with a server end and a client end only works on
+    # one host. From serial_ports, and partner_serial_ports for an ONTAP simulator's partner.
+    lab_pipe_groups: >-
+      {%- set pipes = {} -%}
+      {%- for host in groups['all'] | difference(['localhost']) | difference(groups['ontap_clusters'] | default([])) -%}
+        {%- set ports = [[lab_prefix ~ host, hostvars[host].serial_ports | default([], true)]] -%}
+        {%- set partner = hostvars[host].partner | default('') -%}
+        {%- if partner | length > 0 -%}
+          {%- set _ = ports.append([hostvars[host].partner_name | default(lab_name ~ '_' ~ partner),
+                                    hostvars[host].partner_serial_ports | default([], true)]) -%}
+        {%- endif -%}
+        {%- for vm, list in ports -%}
+          {%- for p in list if p.type | default('') == 'pipe' and p.pipe_name is defined -%}
+            {%- set _ = pipes.setdefault(p.pipe_name, {'vms': [], 'server': false}) -%}
+            {%- set _ = pipes[p.pipe_name].vms.append(vm) -%}
+            {%- if p.endpoint | default('') == 'server' -%}
+              {%- set _ = pipes[p.pipe_name].update({'server': true}) -%}
+            {%- endif -%}
+          {%- endfor -%}
+        {%- endfor -%}
+      {%- endfor -%}
+      {#- vCenter disables a second affinity rule that shares a VM with another, so pipes that share
+          a VM (e.g. one DC serving several) become one rule -#}
+      {%- set linked = [] -%}
+      {%- for name, p in pipes | dictsort if p.server and p.vms | unique | length > 1 -%}
+        {%- set group = {'names': [name | regex_replace('^.*[\\\\/]', '') | regex_replace('^' ~ lab_prefix, '')],
+                         'vms': p.vms | unique | list, 'kept': true} -%}
+        {%- for other in linked if other.kept and other.vms | intersect(group.vms) | length > 0 -%}
+          {%- set _ = group.names.extend(other.names) -%}
+          {%- set _ = group.vms.extend(other.vms) -%}
+          {%- set _ = other.update({'kept': false}) -%}
+        {%- endfor -%}
+        {%- set _ = linked.append(group) -%}
+      {%- endfor -%}
+      {%- set rules = [] -%}
+      {%- for group in linked if group.kept -%}
+        {%- set _ = rules.append({'name': group.names | sort | join('_'), 'vms': group.vms | unique | sort}) -%}
+      {%- endfor -%}
+      {{ rules }}
   vars_files:
     - "{{ project_root }}/defaults/main.yml"
     - >-
@@ -140,6 +179,27 @@
           when:
             - lab_on_vds
             - lab_vds_private
+
+        # On esxi_vswitch the rest of the lab may span hosts, but not VMs joined by a serial port
+        - name: Keep VMs joined by a serial port together
+          community.vmware.vmware_vm_vm_drs_rule:
+            hostname: "{{ vcenter_address }}"
+            username: "{{ vcenter_username }}"
+            password: "{{ vcenter_password }}"
+            validate_certs: false
+            datacenter: "{{ vcenter_datacenter }}"
+            cluster_name: "{{ vcenter_cluster }}"
+            drs_rule_name: "{{ lab_name }}_serial_{{ item.name }}"
+            vms: "{{ item.vms }}"
+            affinity_rule: true
+            enabled: true
+            state: present
+          loop: "{{ lab_pipe_groups }}"
+          loop_control:
+            label: "{{ item.name }}: {{ item.vms | join(', ') }}"
+          when:
+            - lab_on_vds
+            - not lab_vds_private
 
         - name: Put the cluster's other hosts on the lab's switch
           community.vmware.vmware_dvs_host:
