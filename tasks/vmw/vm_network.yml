@@ -1,9 +1,9 @@
 ---
 # make prep: vm_network (vars/main.yml), the network most blueprints use for wan, when no switch has it.
-# It goes on esxi_vswitch, distributed with vswitch_type: distributed, without a VLAN, like the
-# "VM Network" ESXi makes when it is installed. Every lab uses it, so it has no lab's mark and
-# teardown leaves it.
-#   in: vm_network, esxi_vswitch, use_vds, vmw_hosts, vcenter_cluster_name, the vcenter_*/esxi_* settings
+# It goes on esxi_vswitch, distributed with vswitch_type: distributed, with the vlan of the
+# blueprint's network that names it (4095 is every VLAN), else without a VLAN, like the "VM Network"
+# ESXi makes when it is installed. Every lab uses it, so it has no lab's mark and teardown leaves it.
+#   in: vm_network, lab_networks, esxi_vswitch, use_vds, vmw_hosts, vcenter_cluster_name, the vcenter_*/esxi_* settings
 - name: Look for vm_network ({{ vm_network }})
   module_defaults:
     group/community.vmware.vmware:
@@ -28,7 +28,8 @@
       community.vmware.vmware_dvs_portgroup:
         switch_name: "{{ esxi_vswitch }}"
         portgroup_name: "{{ vm_network }}"
-        vlan_id: 0
+        vlan_id: "{{ '0-4094' if vm_network_vlan == '4095' else vm_network_vlan }}"
+        vlan_trunk: "{{ vm_network_vlan == '4095' }}"
         port_binding: static
         port_allocation: elastic
         state: present
@@ -39,9 +40,12 @@
         hosts: "{{ vmw_hosts }}"
         switch: "{{ esxi_vswitch }}"
         portgroup: "{{ vm_network }}"
-        vlan_id: 0
+        vlan_id: "{{ vm_network_vlan }}"
       when: not use_vds and vm_network not in vm_network_names
   vars:
+    vm_network_vlan: >-
+      {{ lab_networks.values() | selectattr('portgroup', 'eq', vm_network) | selectattr('vlan', 'defined')
+         | selectattr('vlan') | map(attribute='vlan') | first | default(0) | string }}
     vm_network_names: >-
       {{ vm_network_standard.hosts_portgroup_info | dict2items | map(attribute='value') | flatten
          | map(attribute='portgroup')
