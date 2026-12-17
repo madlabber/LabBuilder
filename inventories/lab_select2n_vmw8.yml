@@ -1,0 +1,105 @@
+all:
+  vars:
+    lab_name: "lab_select2n_vmw8"  # "{{ (ansible_inventory_sources[0] | basename | splitext)[0] }}"
+    lab_prefix: "{{ lab_name }}_"
+    lab_password: "{{ default_lab_password }}"
+    lab_vm_datastore: "{{ lab_name }}"
+    lab_networks:
+      wan:
+        portgroup: "{{ vm_network }}"
+      lan:
+        portgroup: "{{ lab_name }}_net1"
+        label:     "Management/Data"
+        cidr:      "192.168.0.0/24"
+        gateway:   "192.168.0.1"
+        dns:       [192.168.0.11]
+      internal:
+        portgroup: "{{ lab_name }}_net2"
+    lab_domain_name:   "lab.test"
+    lab_domain_controller: "dc01"
+    lab_files:
+      vcenter_ova: "files/VMware-vCenter-Server-Appliance-8.0.3.00000-24022515_OVF10.ova"
+      esx_iso: "VMware-VMvisor-Installer-8.0U3-24022510.x86_64.iso"
+
+  hosts:
+    gateway: { ip_address: 192.168.0.1  }
+    dc01:    { ip_address: 192.168.0.11 }
+    ansible: { ip_address: 192.168.0.12 }
+    vc01:    { ip_address: 192.168.0.50 }
+    esx01:   { ip_address: 192.168.0.51 }
+    esx02:   { ip_address: 192.168.0.52 }
+    esx03:   { ip_address: 192.168.0.53 }
+
+  children:
+    pfsense:
+      hosts:
+        gateway:
+          lan:
+            address:      "{{ ip_address }}"
+            netmask_cidr: "{{ lab_networks.lan.cidr.split('/')[1] }}"
+            domain:       "{{ lab_domain_name }}"
+            dns_server:   "{{ lab_networks.lan.dns[0] }}"
+          rdp_jumphost:   192.168.0.11 # "{{ hostvars['dc01']['ip_address'] }}"
+          ssh_jumphost:   "{{ hostvars['ansible']['ip_address'] }}"
+          interfaces:
+            wan: "{{ lab_networks.wan.portgroup }}"
+            lan: "{{ lab_networks.lan.portgroup }}"
+    dc:
+      hosts:
+        dc01:
+          version: "Server2022eval"
+          extra_files_urls:
+            - https://dl.google.com/chrome/install/googlechromestandaloneenterprise64.msi
+            - http://the.earth.li/~sgtatham/putty/0.83/w64/putty-64bit-0.83-installer.msi
+          extra_commands:
+            - MsiExec.exe /i E:\files\putty-64bit-0.83-installer.msi /qn
+            - MsiExec.exe /i E:\files\googlechromestandaloneenterprise64.msi /qn
+    vcenter:
+      hosts:
+        vc01:
+          vm_fqdn: "{{ inventory_hostname }}.{{ lab_domain_name }}"
+          ovf_file: "{{ lab_files.vcenter_ova }}"
+          datacenters:
+          - name: "Datacenter"
+            clusters:
+            - name: "Cluster"
+              ha_enabled: false
+              drs_enabled: false
+              hosts: "{{ groups['esx'] }}"
+                # - esx01.lab.test
+                # - esx02.lab.test
+                # - esx03.lab.test
+
+    esx:
+      hosts:
+        esx01:
+        esx02:
+        esx03:
+      vars:
+          install_iso: "{{ lab_files.esx_iso }}"
+          vm_memory_mb: 24576
+          vm_num_cpus: 6
+          create_local_vmfs: 'False'
+          enable_ssh: 'True'
+          disks:
+            - size_gb: 128
+              type: thin
+            - size_gb: 2600
+              type: thin
+          ethernet_ports:
+            eth0: "{{ lab_networks.lan.portgroup }}"
+            eth1: "{{ lab_networks.lan.portgroup }}"
+            eth2: "{{ lab_networks.internal.portgroup }}"
+            eth3: "{{ lab_networks.internal.portgroup }}"
+
+    centos:
+      hosts:
+        ansible:
+          install_xrdp: true
+          install_ansible: true
+      vars:
+          distro: "alma"
+          version: "9"
+          vm_memory_mb: 4096
+          vm_num_cpus: 2
+          vm_disk_gb: 80
