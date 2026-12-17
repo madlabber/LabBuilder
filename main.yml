@@ -50,8 +50,8 @@
           netmask_cidr: "{{ hostvars[inventory_hostname]['lan']['netmask_cidr'] | default(lab_net.cidr | default('') | regex_replace('^.*\/', '')) }}"
           domain:       "{{ hostvars[inventory_hostname]['lan']['domain']       | default(lab_domain_name) }}"
           dns_server:   "{{ hostvars[inventory_hostname]['lan']['dns_server']   | default((lab_net.dns | default(['']))[0]) }}"
-          dhcp_start:   "{{ hostvars[inventory_hostname]['lan']['dhcp_start']   | default(lab_net.dhcp_start | default('')) }}"
-          dhcp_end:     "{{ hostvars[inventory_hostname]['lan']['dhcp_end']     | default(lab_net.dhcp_end | default('')) }}"
+          dhcp_start:   "{{ hostvars[inventory_hostname]['lan']['dhcp_start']   | default(lab_net.dhcp_start | default((lan.address ~ '/' ~ lan.netmask_cidr) | ansible.utils.ipaddr(150) | regex_replace('/.*$', '') )) }}"
+          dhcp_end:     "{{ hostvars[inventory_hostname]['lan']['dhcp_end']     | default(lab_net.dhcp_end   | default((lan.address ~ '/' ~ lan.netmask_cidr) | ansible.utils.ipaddr(199) | regex_replace('/.*$', '') )) }}"
           
 - name: Build DC
   hosts: dc
