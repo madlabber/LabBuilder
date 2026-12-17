@@ -117,8 +117,13 @@
   with_items: "{{networks}}"
   ignore_errors: true
 
+# Node 2 (the partner) takes partner_serial_ports, node 1 serial_ports. Unset or false gives the
+# node its own client pipes. A separate fact, so node 1's ports don't carry over to node 2.
 - set_fact:
-    serial_ports:
+    vm_serial_ports: "{{ partner_serial_ports | default(false) if loop_vm_name == partner_name else serial_ports | default(false) }}"
+
+- set_fact:
+    vm_serial_ports:
       - type: 'pipe'
         pipe_name: '\\.\pipe\{{ loop_vm_name}}_com1'
         endpoint: 'client'
@@ -126,7 +131,7 @@
         pipe_name: '\\.\pipe\{{ loop_vm_name}}_com2'
         endpoint: 'client'
   when:
-    - serial_ports|default(false) is false
+    - vm_serial_ports is false
 
 # Create serial ports
 - name: Create multiple serial ports with Backing type - network, pipe, device and file
@@ -136,12 +141,9 @@
     password: "{{ vcenter_password }}"
     validate_certs: no
     name: '{{ loop_vm_name }}'
-    backings: "{{serial_ports}}"
+    backings: "{{vm_serial_ports}}"
   delegate_to: localhost
   register: create_serial_ports
-  when:
-    - serial_ports is defined
-    - serial_ports is not false
 
 # Pre-create scsi controller is disks will be shared
 - name: Add SCSI controllers
