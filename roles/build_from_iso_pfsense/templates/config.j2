@@ -172,76 +172,30 @@
 	<staticroutes>
 	</staticroutes>
 	<dhcpd>
-{% if lan.dhcp_start is defined and lan.dhcp_end is defined and lan.address is defined %}
-		<lan>
-			<enable></enable>
-			<range>
-				<from>{{ lan.dhcp_start }}</from>
-				<to>{{ lan.dhcp_end }}</to>
-			</range>
-			<gateway>{{ lan.address }}</gateway>
-		</lan>
+<dhcpd>
+{% if lan.address is defined %}
+        <lan>
+            <enable></enable>
+            <range>
+                <from>{{ lan.dhcp_start | default((lan.address ~ '/' ~ (lan.netmask_cidr | default('24'))) | ansible.utils.ipaddr(150) | regex_replace('/.*$', '')) }}</from>
+                <to>{{ lan.dhcp_end | default((lan.address ~ '/' ~ (lan.netmask_cidr | default('24'))) | ansible.utils.ipaddr(199) | regex_replace('/.*$', '')) }}</to>
+            </range>
+            <gateway>{{ lan.address }}</gateway>
+        </lan>
 {% endif %}
-{% if opt1.dhcp_start is defined and opt1.dhcp_end is defined and opt1.address is defined %}
-		<opt1>
-			<enable></enable>
-			<range>
-				<from>{{ opt1.dhcp_start }}</from>
-				<to>{{ opt1.dhcp_end }}</to>
-			</range>
-			<gateway>{{ opt1.address }}</gateway>
-		</opt1>
+{% for opt in range(1, 7) %}
+{% set opt_var = vars['opt' ~ opt] %}
+{% if opt_var.address is defined %}
+        <opt{{ opt }}>
+            <enable></enable>
+            <range>
+                <from>{{ opt_var.dhcp_start | default((opt_var.address ~ '/' ~ (opt_var.netmask_cidr | default('24'))) | ansible.utils.ipaddr(150) | regex_replace('/.*$', '')) }}</from>
+                <to>{{ opt_var.dhcp_end | default((opt_var.address ~ '/' ~ (opt_var.netmask_cidr | default('24'))) | ansible.utils.ipaddr(199) | regex_replace('/.*$', '')) }}</to>
+            </range>
+            <gateway>{{ opt_var.address }}</gateway>
+        </opt{{ opt }}>
 {% endif %}
-{% if opt2.dhcp_start is defined and opt2.dhcp_end is defined and opt2.address is defined %}
-		<opt2>
-			<enable></enable>
-			<range>
-				<from>{{ opt2.dhcp_start }}</from>
-				<to>{{ opt2.dhcp_end }}</to>
-			</range>
-			<gateway>{{ opt2.address }}</gateway>
-		</opt2>
-{% endif %}
-{% if opt3.dhcp_start is defined and opt3.dhcp_end is defined and opt3.address is defined %}
-		<opt3>
-			<enable></enable>
-			<range>
-				<from>{{ opt3.dhcp_start }}</from>
-				<to>{{ opt3.dhcp_end }}</to>
-			</range>
-			<gateway>{{ opt3.address }}</gateway>
-		</opt3>
-{% endif %}
-{% if opt4.dhcp_start is defined and opt4.dhcp_end is defined and opt4.address is defined %}
-		<opt4>
-			<enable></enable>
-			<range>
-				<from>{{ opt4.dhcp_start }}</from>
-				<to>{{ opt4.dhcp_end }}</to>
-			</range>
-			<gateway>{{ opt4.address }}</gateway>
-		</opt4>
-{% endif %}
-{% if opt5.dhcp_start is defined and opt5.dhcp_end is defined and opt5.address is defined %}
-		<opt5>
-			<enable></enable>
-			<range>
-				<from>{{ opt5.dhcp_start }}</from>
-				<to>{{ opt5.dhcp_end }}</to>
-			</range>
-			<gateway>{{ opt5.address }}</gateway>
-		</opt5>
-{% endif %}
-{% if opt6.dhcp_start is defined and opt6.dhcp_end is defined and opt6.address is defined %}
-		<opt6>
-			<enable></enable>
-			<range>
-				<from>{{ opt6.dhcp_start }}</from>
-				<to>{{ opt6.dhcp_end }}</to>
-			</range>
-			<gateway>{{ opt6.address }}</gateway>
-		</opt6>
-{% endif %}
+{% endfor %}
 	</dhcpd>
 	<dhcpdv6>
 		<lan>
