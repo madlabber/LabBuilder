@@ -11,17 +11,18 @@ all:
     lab_prefix: "{{ lab_name }}_"
     lab_password: "{{ default_lab_password }}"
     lab_vm_datastore: "{{ lab_name }}"
-    lab_wan_portgroup: "{{ vm_network }}"
-    lab_lan1_portgroup: "{{ lab_name }}_net1"
-    lab_lan1_netmask_cidr: "24"
-    lab_lan1_gateway: "192.168.0.1"
-    lab_lan1_dns_ip: "192.168.0.21"
-    lab_lan1_network: "{{ ((lab_lan1_gateway ~ '/' ~ lab_lan1_netmask_cidr) | ansible.utils.ipaddr('network')) ~ '/' ~ lab_lan1_netmask_cidr }}"
-    lab_lan2_portgroup: "{{ lab_name }}_net2"
-    lab_lan2_netmask_cidr: "24"
-    lab_lan2_netmask: "{{ ('0.0.0.0/' ~ lab_lan2_netmask_cidr) | ansible.utils.ipaddr('netmask') }}"
-    lab_lan2_gateway: "192.168.10.1"
-    lab_lan2_network: "{{ ((lab_lan2_gateway ~ '/' ~ lab_lan2_netmask_cidr) | ansible.utils.ipaddr('network')) ~ '/' ~ lab_lan2_netmask_cidr }}"
+    lab_networks:
+      wan:
+        portgroup: "{{ vm_network }}"
+      lan:
+        portgroup: "{{ lab_name }}_net1"
+        cidr: "192.168.0.0/24"
+        gateway: "192.168.0.1"
+        dns: ["192.168.0.21"]
+      lan2:
+        portgroup: "{{ lab_name }}_net2"
+        cidr: "192.168.10.0/24"
+        gateway: "192.168.10.1"
     lab_domain_name:   "lab.test"
     lab_domain_controller: "dc01"
     lab_runner_hostname: "linux1"   # the lab runner (roles/configure_runner): the gateway forwards SSH to it
@@ -45,21 +46,21 @@ all:
         gateway:
           rdp_jumphost: "{{ hostvars['desktop']['ip_address'] }}"
           interfaces:
-            wan:  "{{lab_wan_portgroup}}"
-            lan:  "{{lab_lan1_portgroup}}"
-            opt1: "{{lab_lan2_portgroup}}"
+            wan:  "{{lab_networks.wan.portgroup}}"
+            lan:  "{{lab_networks.lan.portgroup}}"
+            opt1: "{{lab_networks.lan2.portgroup}}"
           lan:
             address:      "{{ ip_address}}"
-            netmask_cidr: "{{ lab_lan1_netmask_cidr}}"
+            netmask_cidr: "{{ lab_networks.lan.cidr | ansible.utils.ipaddr('prefix')}}"
             domain:       "{{lab_domain_name}}"
-            dns_server:   "{{ lab_lan1_netmask_cidr}}"
-            dhcp_start: "{{ lab_lan1_network | ansible.utils.ipaddr('150') | ansible.utils.ipaddr('address') }}"
-            dhcp_end: "{{ lab_lan1_network | ansible.utils.ipaddr('199') | ansible.utils.ipaddr('address') }}"
+            dns_server:   "{{ lab_networks.lan.cidr | ansible.utils.ipaddr('prefix')}}"
+            dhcp_start: "{{ lab_networks.lan.cidr | ansible.utils.ipaddr('150') | ansible.utils.ipaddr('address') }}"
+            dhcp_end: "{{ lab_networks.lan.cidr | ansible.utils.ipaddr('199') | ansible.utils.ipaddr('address') }}"
           opt1:
-            address:      "{{ lab_lan2_gateway }}"
-            netmask_cidr: "{{ lab_lan2_netmask_cidr}}"
-            dhcp_start: "{{ lab_lan2_network | ansible.utils.ipaddr('150') | ansible.utils.ipaddr('address') }}"
-            dhcp_end: "{{ lab_lan2_network | ansible.utils.ipaddr('199') | ansible.utils.ipaddr('address') }}"
+            address:      "{{ lab_networks.lan2.gateway }}"
+            netmask_cidr: "{{ lab_networks.lan2.cidr | ansible.utils.ipaddr('prefix')}}"
+            dhcp_start: "{{ lab_networks.lan2.cidr | ansible.utils.ipaddr('150') | ansible.utils.ipaddr('address') }}"
+            dhcp_end: "{{ lab_networks.lan2.cidr | ansible.utils.ipaddr('199') | ansible.utils.ipaddr('address') }}"
 
     dc:
       hosts:
@@ -162,14 +163,14 @@ all:
           ovf_file: files/netapp-console-local-release-5.1.0.ova
           ovf_deployment_option: small
           ovf_networks:
-            nat: "{{ lab_lan1_portgroup }}"
+            nat: "{{ lab_networks.lan.portgroup }}"
           ovf_properties:
             bxpplatform.hostName: "{{ inventory_hostname }}"
             bxpplatform.ipAddress: "{{ ip_address }}"
             bxpplatform.netMask: "{{ lab_networks.lan.cidr | ansible.utils.ipaddr('netmask') }}"
-            bxpplatform.gateway: "{{ lab_lan1_gateway }}"
-            bxpplatform.primaryDNS: "{{ lab_lan1_dns_ip }}"
+            bxpplatform.gateway: "{{ lab_networks.lan.gateway }}"
+            bxpplatform.primaryDNS: "{{ lab_networks.lan.dns[0] }}"
             bxpplatform.searchDomains: "{{ lab_domain_name }}"
-            bxpplatform.vappliance.ntp.servers: "{{ lab_lan1_dns_ip }}"
+            bxpplatform.vappliance.ntp.servers: "{{ lab_networks.lan.dns[0] }}"
             bxpplatform.maint.passwd: "{{ lab_password }}"
 

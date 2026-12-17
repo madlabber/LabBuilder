@@ -246,8 +246,8 @@ class DrawioBuilder:
 
 def ip_suffix(ip_str: str, prefix_length) -> str:
     val = str(ip_str).strip()
-    if not val or "." not in val:
-        return ""
+    if not val or "." not in val or (val.startswith("{{") and val.endswith("}}")):
+        return ""   # none, or a whole template such as {{ lab_networks.lan.gateway }}: not known here
     try:
         suffix_octets = 2 if int(prefix_length) < 24 else 1
     except (TypeError, ValueError):

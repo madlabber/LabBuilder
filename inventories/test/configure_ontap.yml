@@ -13,12 +13,16 @@ all:
     lab_prefix: "{{ lab_name }}_"
     lab_password: "{{ default_lab_password }}"
     lab_vm_datastore: "{{ lab_name }}"
-    lab_wan_portgroup: "{{ vm_network }}"
-    lab_lan1_portgroup: "{{ lab_name }}_net1"
-    lab_lan1_netmask_cidr: "24"
-    lab_lan1_gateway: "192.168.0.1"
-    lab_lan1_dns_ip: "192.168.0.11"
-    lab_lan2_portgroup: "{{ lab_name }}_net2"
+    lab_networks:
+      wan:
+        portgroup: "{{ vm_network }}"
+      lan:
+        portgroup: "{{ lab_name }}_net1"
+        cidr: "192.168.0.0/24"
+        gateway: "192.168.0.1"
+        dns: ["192.168.0.11"]
+      lan2:
+        portgroup: "{{ lab_name }}_net2"
     lab_domain_name: "lab.test"
     lab_runner_hostname: "ansible"   # the lab runner (roles/configure_runner); the gateway forwards SSH to it
     lab_dc01_hostname: "dc01"
@@ -110,7 +114,7 @@ all:
               allowed_protocols: ["nfs"]           # defaults to ["nfs"] if omitted
               # aggr_list: ["aggr1"]               # allows all data aggregates if omitted
               dns_domains: ["{{ lab_domain_name }}"]   # the default
-              dns_servers: ["{{ lab_lan1_dns_ip }}"]   # the default
+              dns_servers: ["{{ lab_networks.lan.dns[0] }}"]   # the default
               nfs: { v3: true, v4: true, v41: true }   # the default: NFS is started with all three
               lifs:
                 - name: "lif_nfs01"

@@ -7,10 +7,12 @@ all:
     lab_prefix: ""
     lab_password: "{{ lab_password }}"
     lab_vm_datastore: datastore1
-    lab_lan1_portgroup: "VM Network"
-    lab_lan1_netmask_cidr: "{{ lab_lan1_netmask_cidr }}"
-    lab_lan1_gateway: "{{ lab_lan1_gateway }}"
-    lab_lan1_dns_ip: "{{ lab_lan1_dns_ip }}"
+    lab_networks:
+      lan:
+        portgroup: "VM Network"
+        cidr: "{{ lab_networks.lan.cidr }}"
+        gateway: "{{ lab_networks.lan.gateway }}"
+        dns: ["{{ lab_networks.lan.dns[0] }}"]
     lab_domain_name: "{{ lab_domain_name }}"
   children:
     # Nutanix Move, from the OVF that stage2_patch_ovas fixed (files/<ova name>-ovf/<ova name>.ovf)

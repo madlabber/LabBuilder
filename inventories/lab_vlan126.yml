@@ -6,12 +6,16 @@ all:
     #lab_password: P@ssw0rd
     lab_password: "{{ default_lab_password }}"
     lab_vm_datastore: lab_vlan126
-    lab_wan_portgroup: "VM Network"
-    lab_lan1_portgroup: "VLAN126"
-    lab_lan1_netmask_cidr: "24"
-    lab_lan1_gateway: "192.168.126.1"
-    lab_lan1_dns_ip: "192.168.126.11"
-    lab_lan2_portgroup: "lab_vlan126_net2"
+    lab_networks:
+      wan:
+        portgroup: "VM Network"
+      lan:
+        portgroup: "VLAN126"
+        cidr: "192.168.126.0/24"
+        gateway: "192.168.126.1"
+        dns: ["192.168.126.11"]
+      lan2:
+        portgroup: "lab_vlan126_net2"
     lab_domain_name: "lab126.madlabber.com"
     # lab_domain_controller: "dc01"
   children:
@@ -54,8 +58,8 @@ all:
             - size_gb: 3072
               type: thin
           ethernet_ports:
-            eth0:  "{{ lab_lan1_portgroup }}"
-            eth1:  "{{ lab_lan1_portgroup }}"
+            eth0:  "{{ lab_networks.lan.portgroup }}"
+            eth1:  "{{ lab_networks.lan.portgroup }}"
 
     centos:
       vars:
@@ -93,11 +97,11 @@ all:
             - size_gb: 3072
               type: thin
           networks:
-            - name: "{{ lab_lan1_portgroup }}"
+            - name: "{{ lab_networks.lan.portgroup }}"
               device_type: e1000
-            # - name: "{{ lab_lan1_portgroup }}"
+            # - name: "{{ lab_networks.lan.portgroup }}"
             #   device_type: e1000
-            # - name: "{{ lab_lan1_portgroup }}"
+            # - name: "{{ lab_networks.lan.portgroup }}"
             #   device_type: e1000
 
         kvm72:
@@ -119,11 +123,11 @@ all:
             - size_gb: 3072
               type: thin
           networks:
-            - name: "{{ lab_lan1_portgroup }}"
+            - name: "{{ lab_networks.lan.portgroup }}"
               device_type: e1000
-            - name: "{{ lab_lan1_portgroup }}"
+            - name: "{{ lab_networks.lan.portgroup }}"
               device_type: e1000
-            - name: "{{ lab_lan1_portgroup }}"
+            - name: "{{ lab_networks.lan.portgroup }}"
               device_type: e1000
 
         bluexp:

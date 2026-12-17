@@ -17,20 +17,27 @@ all:
     lab_password: "{{ default_lab_password }}"
     lab_vm_datastore: "{{ lab_name }}"
     lab_vswitch: "{{ lab_name }}"
-    lab_wan_portgroup: "{{ vm_network }}"
-    lab_lan1_portgroup: "{{ lab_name }}_net1"
-    lab_lan1_vlan: 4095
-    lab_lan2_portgroup: "{{ lab_name }}_net2"
-    lab_lan2_vlan: 10
-    lab_lan3_portgroup: "{{ lab_name }}_net3"
-    lab_lan3_vlan: 20
-    lab_lan4_portgroup: "{{ lab_name }}_net4"
-    lab_lan4_vlan: 30
-    lab_lan5_portgroup: "{{ lab_name }}_net5"
-    lab_lan5_vlan: 40
-    lab_lan1_netmask_cidr: "24"
-    lab_lan1_gateway: "192.168.0.1"
-    lab_lan1_dns_ip: "192.168.0.21"
+    lab_networks:
+      wan:
+        portgroup: "{{ vm_network }}"
+      lan:
+        portgroup: "{{ lab_name }}_net1"
+        vlan: 4095
+        cidr: "192.168.0.0/24"
+        gateway: "192.168.0.1"
+        dns: ["192.168.0.21"]
+      lan2:
+        portgroup: "{{ lab_name }}_net2"
+        vlan: 10
+      lan3:
+        portgroup: "{{ lab_name }}_net3"
+        vlan: 20
+      lan4:
+        portgroup: "{{ lab_name }}_net4"
+        vlan: 30
+      lan5:
+        portgroup: "{{ lab_name }}_net5"
+        vlan: 40
     lab_domain_name:   "lab.test"
     lab_domain_controller: "dc01"
     lab_runner_hostname: "ansible"   # the lab runner (roles/configure_runner): the gateway forwards SSH to it
@@ -41,12 +48,12 @@ all:
           ip_address:   192.168.0.1
           rdp_jumphost: 192.168.0.20
           interfaces:
-            wan:  "{{lab_wan_portgroup}}"
-            lan:  "{{lab_lan1_portgroup}}"
-            opt1: "{{lab_lan2_portgroup}}"
-            opt2: "{{lab_lan3_portgroup}}"
-            opt3: "{{lab_lan4_portgroup}}"
-            opt4: "{{lab_lan5_portgroup}}"
+            wan:  "{{lab_networks.wan.portgroup}}"
+            lan:  "{{lab_networks.lan.portgroup}}"
+            opt1: "{{lab_networks.lan2.portgroup}}"
+            opt2: "{{lab_networks.lan3.portgroup}}"
+            opt3: "{{lab_networks.lan4.portgroup}}"
+            opt4: "{{lab_networks.lan5.portgroup}}"
           lan:
             address:      192.168.0.1
             netmask_cidr: 24
@@ -146,8 +153,8 @@ all:
         vm_num_cpus: 16
         vm_memory_mb: 114688
         ethernet_ports:
-          eth0: "{{lab_lan1_portgroup}}"
-          eth1: "{{lab_lan1_portgroup}}"
+          eth0: "{{lab_networks.lan.portgroup}}"
+          eth1: "{{lab_networks.lan.portgroup}}"
         # one disk: the Proxmox installer uses one, and gives local-lvm what root doesn't take
         disks:
           - size_gb: 2600
@@ -181,10 +188,12 @@ all:
               lab_prefix: ""
               lab_password: "{{ lab_password }}"
               lab_vm_datastore: local-lvm
-              lab_lan1_portgroup: "VM Network"
-              lab_lan1_netmask_cidr: "{{ lab_lan1_netmask_cidr }}"
-              lab_lan1_gateway: "{{ lab_lan1_gateway }}"
-              lab_lan1_dns_ip: "{{ lab_lan1_dns_ip }}"
+              lab_networks:
+                lan:
+                  portgroup: "VM Network"
+                  cidr: "{{ lab_networks.lan.cidr }}"
+                  gateway: "{{ lab_networks.lan.gateway }}"
+                  dns: ["{{ lab_networks.lan.dns[0] }}"]
               lab_domain_name: "{{ lab_domain_name }}"
             children:
               # One Linux host per node, as each node is its own VM on VMware: 4 vCPUs and 18 GB (the

@@ -5,11 +5,14 @@ all:
     lab_prefix: ""
     lab_password: "{{ default_lab_password }}"
     lab_vm_datastore: "AdminVMs"
-    lab_wan_portgroup: "WAN Network"
-    lab_lan1_portgroup: "VLAN121"
-    lab_lan1_netmask_cidr: "24"
-    lab_lan1_gateway: "192.168.121.1"
-    lab_lan1_dns_ip: "192.168.121.21"
+    lab_networks:
+      wan:
+        portgroup: "WAN Network"
+      lan:
+        portgroup: "VLAN121"
+        cidr: "192.168.121.0/24"
+        gateway: "192.168.121.1"
+        dns: ["192.168.121.21"]
     lab_domain_name: "lab.madlabber.com"
     lab_domain_controller: "dc1"
   children:
