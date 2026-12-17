@@ -1,0 +1,8 @@
+# test_ipaddr.yml
+- name: Test ipaddr filter
+  hosts: localhost
+  gather_facts: false
+  tasks:
+    - name: Test ipaddr filter
+      debug:
+        msg: "{{ '192.168.0.0/24' | ansible.utils.ipaddr(150) }}"
