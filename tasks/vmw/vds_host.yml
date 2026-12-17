@@ -1,0 +1,22 @@
+---
+# The least busy of the cluster's hosts: connected, not in maintenance mode, most free memory.
+#   in:  lab_vds_hosts (tasks/vmw/vds_info.yml), the vcenter_* login
+#   out: lab_vds_free_host
+- name: Read the hosts' free memory
+  community.vmware.vmware_host_facts:
+    hostname: "{{ vcenter_address }}"
+    username: "{{ vcenter_username }}"
+    password: "{{ vcenter_password }}"
+    validate_certs: false
+    esxi_hostname: "{{ item }}"
+    show_datacenter: false
+  loop: "{{ lab_vds_hosts }}"
+  register: lab_vds_host_facts
+
+- name: Pick the host with the most free memory
+  ansible.builtin.set_fact:
+    lab_vds_free_host: >-
+      {{ (lab_vds_host_facts.results
+          | selectattr('ansible_facts.ansible_host_connection_state', 'eq', 'connected')
+          | rejectattr('ansible_facts.ansible_in_maintenance_mode')
+          | sort(attribute='ansible_facts.ansible_memfree_mb') | last).item }}
