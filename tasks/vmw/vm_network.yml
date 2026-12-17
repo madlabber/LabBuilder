@@ -1,0 +1,49 @@
+---
+# make prep: vm_network (vars/main.yml), the network most blueprints use for wan, when no switch has it.
+# It goes on esxi_vswitch, distributed with vswitch_type: distributed, without a VLAN, like the
+# "VM Network" ESXi makes when it is installed. Every lab uses it, so it has no lab's mark and
+# teardown leaves it.
+#   in: vm_network, esxi_vswitch, use_vds, vmw_hosts, vcenter_cluster_name, the vcenter_*/esxi_* settings
+- name: Look for vm_network ({{ vm_network }})
+  module_defaults:
+    group/community.vmware.vmware:
+      hostname: "{{ vcenter_address | default(esxi_address, true) }}"
+      username: "{{ vcenter_username | default(esxi_username, true) }}"
+      password: "{{ vcenter_password | default(esxi_password, true) }}"
+      validate_certs: false
+  block:
+    - name: List the standard port groups
+      community.vmware.vmware_portgroup_info:
+        cluster_name: "{{ vcenter_cluster_name if vcenter_cluster_name else omit }}"
+        esxi_hostname: "{{ omit if vcenter_cluster_name else vmw_hosts[0] }}"
+      register: vm_network_standard
+
+    - name: List the distributed port groups
+      community.vmware.vmware_dvs_portgroup_info:
+        datacenter: "{{ vcenter_datacenter }}"
+      register: vm_network_distributed
+      when: vcenter_address | default('', true) != ''
+
+    - name: Create vm_network on {{ esxi_vswitch }} (distributed)
+      community.vmware.vmware_dvs_portgroup:
+        switch_name: "{{ esxi_vswitch }}"
+        portgroup_name: "{{ vm_network }}"
+        vlan_id: 0
+        port_binding: static
+        port_allocation: elastic
+        state: present
+      when: use_vds and vm_network not in vm_network_names
+
+    - name: Create vm_network on {{ esxi_vswitch }} (standard)
+      community.vmware.vmware_portgroup:
+        hosts: "{{ vmw_hosts }}"
+        switch: "{{ esxi_vswitch }}"
+        portgroup: "{{ vm_network }}"
+        vlan_id: 0
+      when: not use_vds and vm_network not in vm_network_names
+  vars:
+    vm_network_names: >-
+      {{ vm_network_standard.hosts_portgroup_info | dict2items | map(attribute='value') | flatten
+         | map(attribute='portgroup')
+         + vm_network_distributed.dvs_portgroup_info | default({}) | dict2items | map(attribute='value') | flatten
+         | map(attribute='portgroup_name') }}
