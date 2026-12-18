@@ -1,5 +1,5 @@
 ---
-# Prepare an affinity rule and vApp to group the lab VMs together
+# Prepare an affinity rule and vApp to group the lab VMs together (a resource pool on a standalone host)
 - name: Configure DRS and vApp
   hosts: localhost
   gather_facts: false
@@ -300,3 +300,52 @@
         - esxi_hostname | default('') != ''
         - vcenter_address | default('') != esxi_hostname | default('')
         - vcenter_cluster | default('') != ''
+
+    # A standalone ESXi host (no vCenter, or vcenter_address is the host itself) has no vApps or
+    # DRS, but it has resource pools: the lab's VMs go in one named after the lab. The ESXi Host
+    # Client doesn't show resource pools; the vLab Portal does.
+    - name: Group the lab in a resource pool
+      when:
+        - host_type | default('') == 'vmw'
+        - vcenter_address | default('', true) in ['', esxi_hostname | default('', true)]
+      block:
+        - name: Create the resource pool {{ lab_name }}
+          community.vmware.vmware_resource_pool:
+            hostname: "{{ esxi_address | default(esxi_hostname, true) }}"
+            username: "{{ esxi_username }}"
+            password: "{{ esxi_password }}"
+            validate_certs: false
+            datacenter: ha-datacenter
+            parent_resource_pool: Resources
+            resource_pool: "{{ lab_name }}"
+            state: present
+
+        # No module moves a VM into a resource pool on a host without vCenter (vmware_vmotion
+        # relocates, which needs one), so this one call is pyVmomi, like the vApp step above.
+        - name: Move the lab's VMs into it
+          ansible.builtin.command:
+            cmd: "{{ ansible_playbook_python }}"
+            stdin: |
+              import json, os, ssl
+              from pyVim.connect import SmartConnect, Disconnect
+              from pyVmomi import vim
+              si = SmartConnect(host=os.environ['VMW_HOST'], user=os.environ['VMW_USER'], pwd=os.environ['VMW_PASS'],
+                                sslContext=ssl._create_unverified_context())
+              try:
+                  view = si.content.viewManager.CreateContainerView(si.content.rootFolder, [vim.ResourcePool, vim.VirtualMachine], True).view
+                  pool = next(o for o in view if isinstance(o, vim.ResourcePool) and o.name == os.environ['LAB_POOL'])
+                  names = set(json.loads(os.environ['LAB_VMS']))
+                  vms = [o for o in view if isinstance(o, vim.VirtualMachine) and o.name in names and o.resourcePool != pool]
+                  if vms:
+                      pool.MoveIntoResourcePool(vms)
+                  print(json.dumps(sorted(vm.name for vm in vms)))
+              finally:
+                  Disconnect(si)
+          environment:
+            VMW_HOST: "{{ esxi_address | default(esxi_hostname, true) }}"
+            VMW_USER: "{{ esxi_username }}"
+            VMW_PASS: "{{ esxi_password }}"
+            LAB_POOL: "{{ lab_name }}"
+            LAB_VMS: "{{ lab_vms | to_json }}"
+          register: lab_pool_moved
+          changed_when: lab_pool_moved.stdout | from_json | length > 0
