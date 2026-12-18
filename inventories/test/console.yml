@@ -1,0 +1,51 @@
+
+# NetApp Console component test
+# This supplimental blueprint depends on test/main.yml which must be deployedd and running first
+# To actually use console some ontap or storagegrid nodes are needed
+# i.e test/vsim
+
+all:
+  hosts:
+  vars:
+    lab_name: lab_test
+    lab_prefix: "{{ lab_name }}_"
+    lab_password: "{{ default_lab_password }}"
+    lab_vm_datastore: "{{ lab_name }}"
+    lab_networks:
+      wan:
+        portgroup: "{{ vm_network }}"
+      lan:
+        portgroup: "{{ lab_name }}_net1"
+        cidr: "192.168.0.0/24"
+        gateway: "192.168.0.1"
+        dns: ["192.168.0.11"]
+      lan2:
+        portgroup: "{{ lab_name }}_net2"
+    lab_domain_name: "lab.test"
+    lab_runner_hostname: "ansible"   # the lab runner (roles/configure_runner); the gateway forwards SSH to it
+    lab_dc01_hostname: "dc01"
+    lab_dc01_ip: "192.168.0.11"
+  children:
+
+    # NetApp Console (local) from its OVA (roles/deploy_ovf_generic). Its first boot checks that the
+    # search domain exists on the DNS server, so it uses the lab's domain on dc01. The small
+    # deployment option needs 12 vCPUs and 48 GB of memory.
+    ovf:
+      hosts:
+        console:
+          ip_address: 192.168.0.29
+          pve_fix_guest: true
+          ovf_file: files/netapp-console-local-release-5.1.0.ova
+          ovf_deployment_option: small
+          ovf_networks:
+            nat: "{{ lab_networks.lan.portgroup }}"
+          ovf_properties:
+            bxpplatform.hostName: "{{ inventory_hostname }}"
+            bxpplatform.ipAddress: "{{ ip_address }}"
+            bxpplatform.netMask: "{{ lab_networks.lan.cidr | ansible.utils.ipaddr('netmask') }}"
+            bxpplatform.gateway: "{{ lab_networks.lan.gateway }}"
+            bxpplatform.primaryDNS: "{{ lab_networks.lan.dns[0] }}"
+            bxpplatform.searchDomains: "{{ lab_domain_name }}"
+            bxpplatform.vappliance.ntp.servers: "{{ lab_networks.lan.dns[0] }}"
+            bxpplatform.maint.passwd: "{{ lab_password }}"
+
