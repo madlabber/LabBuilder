@@ -115,6 +115,20 @@ lab_networks:
 ```
 The hosts connect to the network named by `lab_network` (default `lan`). A host with one NIC plugs into it, and can set its own. A host with more NICs lists its ports as before, naming each network directly, e.g. `eth1: "{{ lab_networks.cluster_network.portgroup }}"`. `make prep` makes a port group for each network but `wan`, in the order they're written. The playbooks read `lab_networks`: each play in `main.yml` maps a host's network to its roles' variables. A blueprint with the flat `lab_lanN_*` variables gets `lab_networks` built from them (`tasks/lab_networks.yml`: `lab_wan_portgroup` is `wan`, `lab_lan1` is `lan`, `lab_lan2` to `lab_lan8` are `lan2` to `lan8`), and works as before. See `inventories/lab_test.yml`.
 
+### Distributed switches
+With vCenter, a lab's networks can go on a distributed switch (VDS) instead of a standard vSwitch, so the lab builds and runs on any host in the cluster. Set it in `vars/main.yml`:
+```
+vswitch_type: "distributed"     # standard (default) or distributed
+esxi_vswitch: "DSwitch1"        # the switch, in both cases
+```
+Every host in the cluster must be on that switch, it must be version 6.6 or later, and the VLANs in the pool (`vlan_start`, `vlan_count`) must be free and reach every host.
+
+- `make prep` makes a port group for each lab network on `esxi_vswitch`, with a free VLAN from the pool. A blueprint with its own `lab_vswitch`, or a `vlan` on any of its networks (in-guest VLAN tagging), gets a distributed switch of its own without physical NICs, so its VLANs can't meet the real ones. That switch has one host until `make post`, because the lab's VMs only reach each other on the same host.
+- `make post` keeps the lab on one host, and lets it move when that host fails or goes into maintenance.
+- `make lab <blueprint> state=absent` removes the lab's networks after its VMs. It only removes what LabBuilder made for that lab, and never the WAN network or `esxi_vswitch` itself.
+
+A lab that already has standard port groups keeps them: remove them before `make prep` to move it to the distributed switch.
+
 ### Printing the inventory graph of a blueprint
 You may print a list of VMs included in a blueprint using make graph:
 ```

@@ -5,11 +5,14 @@ all:
     lab_prefix: "{{ lab_name }}_"
     lab_password: "{{ default_lab_password }}"
     lab_vm_datastore: "{{ lab_name }}"
-    lab_wan_portgroup: "{{ vm_network }}"
-    lab_lan1_portgroup: "{{ lab_name }}_net1"
-    lab_lan1_netmask_cidr: "24"
-    lab_lan1_gateway: "192.168.0.1"
-    lab_lan1_dns_ip: "192.168.0.11"
+    lab_networks:
+      wan:
+        portgroup: "{{ vm_network }}"
+      lan:
+        portgroup: "{{ lab_name }}_net1"
+        cidr: "192.168.0.0/24"
+        gateway: "192.168.0.1"
+        dns: ["192.168.0.11"]
     lab_domain_name: "lab.test"
     lab_domain_controller: "dc01"
   children: 
@@ -31,8 +34,8 @@ all:
             protocol: "tcp"
             target_ip: 192.168.0.12
           interfaces:
-            wan: "{{lab_wan_portgroup}}"
-            lan: "{{lab_lan1_portgroup}}"
+            wan: "{{lab_networks.wan.portgroup}}"
+            lan: "{{lab_networks.lan.portgroup}}"
 
     dc:
       hosts:
@@ -85,8 +88,8 @@ all:
         vm_num_cpus: 2
         # vm_disk_gb: 250 
         ethernet_ports:
-          eth0: "{{lab_lan1_portgroup}}"
-          eth1: "{{lab_lan1_portgroup}}"
+          eth0: "{{lab_networks.lan.portgroup}}"
+          eth1: "{{lab_networks.lan.portgroup}}"
         disks:
         - size_gb: 128
           type: thin

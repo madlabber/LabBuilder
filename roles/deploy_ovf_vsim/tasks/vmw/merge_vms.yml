@@ -77,6 +77,19 @@
           Disconnect(si)
   delegate_to: localhost
 
+# Register node2 on node1's host: the lab networks may not exist on the other hosts yet,
+# and a NIC registered on a host without its network stays disconnected
+- name: Find node1's host
+  community.vmware.vmware_guest_info:
+    hostname: "{{ vcenter_address }}"
+    username: "{{ vcenter_username }}"
+    password: "{{ vcenter_password }}"
+    validate_certs: false
+    datacenter: "{{ vcenter_datacenter }}"
+    name: "{{ node1_name }}"
+  register: node1_info
+  delegate_to: localhost
+
 - name: Re-register node2 vm
   community.vmware.vmware_guest_register_operation:
     hostname: "{{ vcenter_address }}"
@@ -85,7 +98,7 @@
     validate_certs: false
     datacenter: "{{ vcenter_datacenter }}"
     folder: "/{{ vcenter_datacenter }}/vm"
-    cluster: "{{ vcenter_cluster }}"
+    esxi_hostname: "{{ node1_info.instance.hw_esxi_host }}"
     name: "{{ node2_name }}"
     path: "[{{ vm_datastore }}] {{ node1_name }}/{{ node2_name }}.vmx"
     state: present

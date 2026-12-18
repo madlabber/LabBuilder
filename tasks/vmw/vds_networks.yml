@@ -1,0 +1,91 @@
+---
+# make prep: the lab's networks on a distributed switch (tasks/vmw/vds_info.yml).
+- name: Read the distributed switches
+  ansible.builtin.include_tasks: vds_info.yml
+
+- name: Check that the lab can use them
+  ansible.builtin.assert:
+    that: lab_vds_problems | length == 0
+    fail_msg: "{{ lab_vds_problems | join('; ') }}"
+    quiet: true
+
+- name: Create the lab's networks
+  module_defaults:
+    group/community.vmware.vmware:
+      hostname: "{{ vcenter_address }}"
+      username: "{{ vcenter_username }}"
+      password: "{{ vcenter_password }}"
+      validate_certs: false
+  block:
+    # The same version as esxi_vswitch, which every host in the cluster supports. Nested ESXi and
+    # in-guest VLANs need the 9000 MTU.
+    - name: Create the lab's own distributed switch ({{ lab_vds_name }})
+      community.vmware.vmware_dvswitch:
+        datacenter_name: "{{ vcenter_datacenter }}"
+        switch_name: "{{ lab_vds_name }}"
+        switch_version: "{{ lab_vds_switches[esxi_vswitch].configure.settings.properties.general.version }}"
+        mtu: 9000
+        uplink_quantity: 1
+        contact:
+          name: "{{ lab_vds_mark }}"
+        state: present
+      when: lab_vds_private
+
+    # Without physical NICs the lab's VMs only reach each other on one host. With one host on the
+    # switch, vCenter has to place them all there; make post adds the other hosts.
+    - name: Pick a host to build the lab on
+      ansible.builtin.include_tasks: vds_host.yml
+      when: lab_vds_private and lab_vds_members | length == 0
+
+    - name: Put that host on the lab's switch
+      community.vmware.vmware_dvs_host:
+        esxi_hostname: "{{ lab_vds_free_host }}"
+        switch_name: "{{ lab_vds_name }}"
+        state: present
+      when: lab_vds_private and lab_vds_members | length == 0
+
+    # One port group per lab network but wan, in the order they're written. Its VLAN is the network's
+    # vlan (4095 is every VLAN, as on a standard switch), else the one the port group already has,
+    # else the next free one from the pool. MAC learning is what nested hypervisors need; standard
+    # switches have only promiscuous mode for it.
+    - name: Distributed port group for each lab network
+      community.vmware.vmware_dvs_portgroup:
+        switch_name: "{{ lab_vds_name }}"
+        portgroup_name: "{{ item.value.portgroup }}"
+        portgroup_description: "{{ lab_vds_mark }}"
+        vlan_id: "{{ '0-4094' if lab_vlan == '4095' else lab_vlan }}"
+        vlan_trunk: "{{ lab_vlan == '4095' }}"
+        port_binding: static
+        port_allocation: elastic
+        network_policy:
+          inherited: false
+          promiscuous: false
+          forged_transmits: true
+          mac_changes: true
+          mac_learning:
+            enabled: true
+            allow_unicast_flooding: true
+            limit: 4096
+            limit_policy: drop
+        state: present
+      vars:
+        lab_vlan: >-
+          {{ (item.value.vlan | default('', true) or lab_vds_vlans[item.value.portgroup]
+              | default(lab_vds_free_vlans[lan_index])) | string }}
+      loop: "{{ lab_vds_networks }}"
+      loop_control:
+        index_var: lan_index
+        label: "{{ item.key }}"
+  vars:
+    lab_vds_members: "{{ lab_vds_switches[lab_vds_name].configure.hosts | default([]) }}"
+    lab_vds_tagged: >-
+      {{ lab_vds_portgroups | rejectattr('vlan_info.trunk') | rejectattr('vlan_info.pvlan') }}
+    # The VLANs the lab's port groups already have
+    lab_vds_vlans: >-
+      {{ dict(lab_vds_tagged | selectattr('dvswitch_name', 'eq', lab_vds_name) | map(attribute='portgroup_name')
+              | zip(lab_vds_tagged | selectattr('dvswitch_name', 'eq', lab_vds_name) | map(attribute='vlan_info.vlan_id'))) }}
+    # From the pool, without any VLAN in use on a distributed or standard switch in the cluster
+    lab_vds_free_vlans: >-
+      {{ range(vlan_start | int, vlan_start | int + vlan_count | int)
+         | difference(lab_vds_tagged | map(attribute='vlan_info.vlan_id') | map('int')
+                      + lab_vds_standard | map(attribute='vlan_id') | map('int')) | sort }}

@@ -5,19 +5,22 @@ all:
     lab_prefix: "{{ lab_name }}_"
     lab_password: "{{ default_lab_password }}"
     lab_vm_datastore: "{{ lab_name }}"
-    lab_wan_portgroup: "{{ vm_network }}"
-    lab_lan1_portgroup: "{{ lab_name }}_net1"
-    lab_lan1_netmask_cidr: "24"
-    lab_lan1_gateway: "192.168.0.1"
-    lab_lan1_dns_ip: "192.168.0.1"
+    lab_networks:
+      wan:
+        portgroup: "{{ vm_network }}"
+      lan:
+        portgroup: "{{ lab_name }}_net1"
+        cidr: "192.168.0.0/24"
+        gateway: "192.168.0.1"
+        dns: ["192.168.0.1"]
     lab_domain_name:   "lab.local"
     lab_domain_controller: "dc01"
   children:
     pfsense:
       hosts:
         gateway:
-          vm_network_wan: "{{lab_wan_portgroup}}"
-          vm_network_lan: "{{lab_lan1_portgroup}}"
+          vm_network_wan: "{{lab_networks.wan.portgroup}}"
+          vm_network_lan: "{{lab_networks.lan.portgroup}}"
           config_xml_file: "config.xml"
     dc:
       hosts:
@@ -98,7 +101,7 @@ all:
           ip_address: 192.168.0.29
           ovf_file: files/netapp-ontap-tools-for-vmware-vsphere-9.12-9342.ova
           ovf_networks:
-            'nat': '{{ lab_lan1_portgroup }}'
+            'nat': '{{ lab_networks.lan.portgroup }}'
           ovf_properties:
             vplatform.vpserver.passwd: "{{ lab_password }}" # ovf:qualifiers="MinLen(8),MaxLen(30)"
             vplatform.vappliance.ntp.servers: "" #ovf:value="" A comma seperated list of NTP servers
@@ -111,9 +114,9 @@ all:
             vplatform.ipAddress: 192.168.0.29 #Specify the IP address for the appliance. (Leave blank if DHCP is desired)
             vplatform.prefixlength: "" #Specify the prefix length for IPv6. (Leave blank if DHCP is desired)
             vplatform.netMask: "{{ lab_networks.lan.cidr | ansible.utils.ipaddr('netmask') }}" #Specify the subnet to use on the deployed network. (Leave blank if DHCP is desired)
-            vplatform.gateway: "{{ lab_lan1_gateway }}" #Specify the gateway on the deployed network. (Leave blank if DHCP is desired)
+            vplatform.gateway: "{{ lab_networks.lan.gateway }}" #Specify the gateway on the deployed network. (Leave blank if DHCP is desired)
             vplatform.primaryDNS: 192.168.0.11 #Specify the primary DNS server&apos;s IP address. (Leave blank if DHCP is desired)
-            vplatform.secondaryDNS: "{{ lab_lan1_dns_ip }}" #Specify the secondary DNS server&apos;s IP address. (optional - Leave blank if DHCP is desired)
+            vplatform.secondaryDNS: "{{ lab_networks.lan.dns[0] }}" #Specify the secondary DNS server&apos;s IP address. (optional - Leave blank if DHCP is desired)
             vplatform.searchDomains: "{{ lab_domain_name }}" #Specify the comma separated list of search domain names to use when resolving host names.(Leave blank if DHCP is desired)
             vplatform.maint.passwd: "{{ lab_password }}" #Password to assign to maint user account.
             vplatform.derby.passwd: "{{ lab_password }}" #Password to assign to Derby DB.For security reasons, it is recommended to use a password that is of eight to thirty characters and contains a minimum of one upper, one lower, one digit, and one special character.

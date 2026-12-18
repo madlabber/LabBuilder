@@ -5,6 +5,8 @@
   gather_facts: false
   vars:
     project_root: "{{ (playbook_dir + '/..') | realpath }}"
+    use_vds: "{{ vswitch_type | default('standard', true) == 'distributed' }}"
+    lab_on_vds: false
     lab_vms: >-
       {%- set vms = [] -%}
       {%- for host in groups['all'] | difference(['localhost']) | difference(groups['ontap_clusters'] | default([])) -%}
@@ -16,6 +18,45 @@
         {%- endif -%}
       {%- endfor -%}
       {{ vms | unique | list }}
+    # VMs joined by a serial port: a named pipe with a server end and a client end only works on
+    # one host. From serial_ports, and partner_serial_ports for an ONTAP simulator's partner.
+    lab_pipe_groups: >-
+      {%- set pipes = {} -%}
+      {%- for host in groups['all'] | difference(['localhost']) | difference(groups['ontap_clusters'] | default([])) -%}
+        {%- set ports = [[lab_prefix ~ host, hostvars[host].serial_ports | default([], true)]] -%}
+        {%- set partner = hostvars[host].partner | default('') -%}
+        {%- if partner | length > 0 -%}
+          {%- set _ = ports.append([hostvars[host].partner_name | default(lab_name ~ '_' ~ partner),
+                                    hostvars[host].partner_serial_ports | default([], true)]) -%}
+        {%- endif -%}
+        {%- for vm, list in ports -%}
+          {%- for p in list if p.type | default('') == 'pipe' and p.pipe_name is defined -%}
+            {%- set _ = pipes.setdefault(p.pipe_name, {'vms': [], 'server': false}) -%}
+            {%- set _ = pipes[p.pipe_name].vms.append(vm) -%}
+            {%- if p.endpoint | default('') == 'server' -%}
+              {%- set _ = pipes[p.pipe_name].update({'server': true}) -%}
+            {%- endif -%}
+          {%- endfor -%}
+        {%- endfor -%}
+      {%- endfor -%}
+      {#- vCenter disables a second affinity rule that shares a VM with another, so pipes that share
+          a VM (e.g. one DC serving several) become one rule -#}
+      {%- set linked = [] -%}
+      {%- for name, p in pipes | dictsort if p.server and p.vms | unique | length > 1 -%}
+        {%- set group = {'names': [name | regex_replace('^.*[\\\\/]', '') | regex_replace('^' ~ lab_prefix, '')],
+                         'vms': p.vms | unique | list, 'kept': true} -%}
+        {%- for other in linked if other.kept and other.vms | intersect(group.vms) | length > 0 -%}
+          {%- set _ = group.names.extend(other.names) -%}
+          {%- set _ = group.vms.extend(other.vms) -%}
+          {%- set _ = other.update({'kept': false}) -%}
+        {%- endfor -%}
+        {%- set _ = linked.append(group) -%}
+      {%- endfor -%}
+      {%- set rules = [] -%}
+      {%- for group in linked if group.kept -%}
+        {%- set _ = rules.append({'name': group.names | sort | join('_'), 'vms': group.vms | unique | sort}) -%}
+      {%- endfor -%}
+      {{ rules }}
   vars_files:
     - "{{ project_root }}/defaults/main.yml"
     - >-
@@ -36,6 +77,50 @@
 
   tasks:
     - block:
+        # On a distributed switch (tasks/vmw/vds_info.yml) the lab can run on any of the cluster's
+        # hosts. It's built wherever vCenter puts it, then kept together on one: the host it already
+        # had, else the one its own switch was built on, else the least busy.
+        - name: Set lab_networks
+          ansible.builtin.include_tasks: "{{ project_root }}/tasks/lab_networks.yml"
+          when: use_vds
+
+        - name: Read the distributed switches
+          ansible.builtin.include_tasks: "{{ project_root }}/tasks/vmw/vds_info.yml"
+          when: use_vds
+
+        # A lab from before vswitch_type was distributed is still on a standard switch, on one host only
+        - name: See if the lab's networks are on one
+          ansible.builtin.set_fact:
+            lab_on_vds: >-
+              {{ lab_vds_portgroups | selectattr('dvswitch_name', 'eq', lab_vds_name)
+                 | selectattr('description', 'eq', lab_vds_mark) | list | length > 0 }}
+          when: use_vds
+
+        - name: Pick the least busy host
+          ansible.builtin.include_tasks: "{{ project_root }}/tasks/vmw/vds_host.yml"
+          when: lab_on_vds
+
+        - name: List the DRS groups
+          community.vmware.vmware_drs_group_info:
+            hostname: "{{ vcenter_address }}"
+            username: "{{ vcenter_username }}"
+            password: "{{ vcenter_password }}"
+            validate_certs: false
+            cluster_name: "{{ vcenter_cluster }}"
+          register: drs_groups
+          when: lab_on_vds
+
+        - name: Pick the lab's host
+          ansible.builtin.set_fact:
+            lab_host: "{{ (had_host + own_switch_host + [lab_vds_free_host]) | first }}"
+          vars:
+            had_host: >-
+              {{ drs_groups.drs_group_info[vcenter_cluster] | selectattr('group_name', 'eq', lab_name ~ '_host')
+                 | map(attribute='hosts') | flatten | intersect(lab_vds_hosts) }}
+            own_switch_host: >-
+              {{ lab_vds_switches[lab_vds_name].configure.hosts | default([]) if lab_vds_private else [] }}
+          when: lab_on_vds
+
         - name: Create and populate DRS VM Group from prefixed inventory hosts
           community.vmware.vmware_drs_group:
             hostname: "{{ vcenter_address }}"
@@ -57,7 +142,7 @@
             datacenter: "{{ vcenter_datacenter }}"
             cluster_name: "{{ vcenter_cluster }}"
             group_name: "{{ lab_name }}_host"
-            hosts: "{{ [esxi_hostname] if esxi_hostname is string else esxi_hostname }}"
+            hosts: "{{ [lab_host] if lab_on_vds else [esxi_hostname] if esxi_hostname is string else esxi_hostname }}"
             state: present
 
         - name: Create VM-to-Host DRS Affinity Rule
@@ -72,9 +157,63 @@
             vm_group_name: "{{ lab_name }}_vms"
             host_group_name: "{{ lab_name }}_host"
             affinity_rule: true
-            mandatory: true
+            # On a distributed switch the lab may move when its host fails or goes into maintenance
+            mandatory: "{{ not lab_on_vds }}"
             enabled: true
             state: present
+
+        # A lab's own switch has no physical NICs, so its VMs only reach each other on one host
+        - name: Keep the lab's VMs together
+          community.vmware.vmware_vm_vm_drs_rule:
+            hostname: "{{ vcenter_address }}"
+            username: "{{ vcenter_username }}"
+            password: "{{ vcenter_password }}"
+            validate_certs: false
+            datacenter: "{{ vcenter_datacenter }}"
+            cluster_name: "{{ vcenter_cluster }}"
+            drs_rule_name: "{{ lab_name }}_together"
+            vms: "{{ lab_vms }}"
+            affinity_rule: true
+            enabled: true
+            state: present
+          when:
+            - lab_on_vds
+            - lab_vds_private
+
+        # On esxi_vswitch the rest of the lab may span hosts, but not VMs joined by a serial port
+        - name: Keep VMs joined by a serial port together
+          community.vmware.vmware_vm_vm_drs_rule:
+            hostname: "{{ vcenter_address }}"
+            username: "{{ vcenter_username }}"
+            password: "{{ vcenter_password }}"
+            validate_certs: false
+            datacenter: "{{ vcenter_datacenter }}"
+            cluster_name: "{{ vcenter_cluster }}"
+            drs_rule_name: "{{ lab_name }}_serial_{{ item.name }}"
+            vms: "{{ item.vms }}"
+            affinity_rule: true
+            enabled: true
+            state: present
+          loop: "{{ lab_pipe_groups }}"
+          loop_control:
+            label: "{{ item.name }}: {{ item.vms | join(', ') }}"
+          when:
+            - lab_on_vds
+            - not lab_vds_private
+
+        - name: Put the cluster's other hosts on the lab's switch
+          community.vmware.vmware_dvs_host:
+            hostname: "{{ vcenter_address }}"
+            username: "{{ vcenter_username }}"
+            password: "{{ vcenter_password }}"
+            validate_certs: false
+            esxi_hostname: "{{ item }}"
+            switch_name: "{{ lab_vds_name }}"
+            state: present
+          loop: "{{ lab_vds_hosts | default([]) }}"
+          when:
+            - lab_on_vds
+            - lab_vds_private
 
         - name: Create vApp and move unassigned lab VMs into it
           ansible.builtin.command:

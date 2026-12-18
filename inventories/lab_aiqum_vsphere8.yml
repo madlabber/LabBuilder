@@ -13,20 +13,27 @@ all:
     lab_password: "{{ default_lab_password }}"
     lab_vm_datastore: "{{ lab_name }}"
     lab_vswitch: "{{ lab_name }}"
-    lab_wan_portgroup: "{{ vm_network }}"
-    lab_lan1_portgroup: "{{ lab_name }}_net1"
-    lab_lan1_vlan: 4095
-    lab_lan2_portgroup: "{{ lab_name }}_net2"
-    lab_lan2_vlan: 10
-    lab_lan3_portgroup: "{{ lab_name }}_net3"
-    lab_lan3_vlan: 20
-    lab_lan4_portgroup: "{{ lab_name }}_net4"
-    lab_lan4_vlan: 30
-    lab_lan5_portgroup: "{{ lab_name }}_net5"
-    lab_lan5_vlan: 40
-    lab_lan1_netmask_cidr: "24"
-    lab_lan1_gateway: "192.168.0.1"
-    lab_lan1_dns_ip: "192.168.0.21"
+    lab_networks:
+      wan:
+        portgroup: "{{ vm_network }}"
+      lan:
+        portgroup: "{{ lab_name }}_net1"
+        vlan: 4095
+        cidr: "192.168.0.0/24"
+        gateway: "192.168.0.1"
+        dns: ["192.168.0.21"]
+      lan2:
+        portgroup: "{{ lab_name }}_net2"
+        vlan: 10
+      lan3:
+        portgroup: "{{ lab_name }}_net3"
+        vlan: 20
+      lan4:
+        portgroup: "{{ lab_name }}_net4"
+        vlan: 30
+      lan5:
+        portgroup: "{{ lab_name }}_net5"
+        vlan: 40
     lab_domain_name:   "lab.test"
     lab_domain_controller: "dc01"
     lab_runner_hostname: "ansible"   # the lab runner (roles/configure_runner): the gateway forwards SSH to it
@@ -37,12 +44,12 @@ all:
           ip_address:   192.168.0.1
           rdp_jumphost: 192.168.0.20
           interfaces:
-            wan:  "{{lab_wan_portgroup}}"
-            lan:  "{{lab_lan1_portgroup}}"
-            opt1: "{{lab_lan2_portgroup}}"
-            opt2: "{{lab_lan3_portgroup}}"
-            opt3: "{{lab_lan4_portgroup}}"
-            opt4: "{{lab_lan5_portgroup}}"
+            wan:  "{{lab_networks.wan.portgroup}}"
+            lan:  "{{lab_networks.lan.portgroup}}"
+            opt1: "{{lab_networks.lan2.portgroup}}"
+            opt2: "{{lab_networks.lan3.portgroup}}"
+            opt3: "{{lab_networks.lan4.portgroup}}"
+            opt4: "{{lab_networks.lan5.portgroup}}"
           lan:
             address:      192.168.0.1
             netmask_cidr: 24
@@ -144,10 +151,10 @@ all:
           enable_ssh: 'True'
           install_iso: VMware-VMvisor-Installer-8.0U3m-25926933.x86_64.iso
           ethernet_ports:
-            eth0: '{{ lab_lan1_portgroup }}'
-            eth1: '{{ lab_lan1_portgroup }}'
-            eth2: '{{ lab_lan1_portgroup }}'
-            eth3: '{{ lab_lan1_portgroup }}'
+            eth0: "{{ lab_networks.lan.portgroup }}"
+            eth1: "{{ lab_networks.lan.portgroup }}"
+            eth2: "{{ lab_networks.lan.portgroup }}"
+            eth3: "{{ lab_networks.lan.portgroup }}"
           disks:
             # boot disk
             - size_gb: 128

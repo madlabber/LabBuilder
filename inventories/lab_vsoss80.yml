@@ -169,21 +169,25 @@ all:
     lab_prefix: "{{ lab_name }}_"
     lab_password: VMware1!
     lab_vm_datastore: "{{ lab_name }}"
-    lab_wan_portgroup: "{{ vm_network }}"
-    lab_lan1_portgroup: "{{ lab_prefix }}net1"
-    # lab_lan2_portgroup: "{{ lab_prefix }}net2"
-    lab_lan1_netmask_cidr: "24"
-    lab_lan1_gateway: "172.20.10.2"
-    lab_lan1_dns_ip: "172.20.10.2"
+    lab_networks:
+      wan:
+        portgroup: "{{ vm_network }}"
+      lan:
+        portgroup: "{{ lab_prefix }}net1"
+        cidr: "172.20.10.0/24"
+        gateway: "172.20.10.2"
+        dns: ["172.20.10.2"]
+      # lan2:
+      #   portgroup: "{{ lab_prefix }}net2"
     lab_domain_name:   "vclass.local"
     lab_domain_controller: "dc"
   children:
     pfsense:
       hosts:
         gateway:
-          vm_network_wan: "{{lab_wan_portgroup}}"
-          vm_network_lan: "{{lab_lan1_portgroup}}"
-          # vm_network_opt1: "{{lab_lan2_portgroup}}"
+          vm_network_wan: "{{lab_networks.wan.portgroup}}"
+          vm_network_lan: "{{lab_networks.lan.portgroup}}"
+          # vm_network_opt1: "{{lab_networks.lan2.portgroup}}"
           config_xml_file: "vclass.local.xml"
     dc:
       hosts:
@@ -240,19 +244,19 @@ all:
           create_local_vmfs: 'False'
           enable_ssh: 'True'
           network_adapters:
-            - name: '{{lab_lan1_portgroup}}'
+            - name: "{{lab_networks.lan.portgroup}}"
               device_type: vmxnet3
-            - name: '{{lab_lan1_portgroup}}'
+            - name: "{{lab_networks.lan.portgroup}}"
               device_type: vmxnet3
-            - name: '{{lab_lan1_portgroup}}'
+            - name: "{{lab_networks.lan.portgroup}}"
               device_type: vmxnet3
-            - name: '{{lab_lan1_portgroup}}'
+            - name: "{{lab_networks.lan.portgroup}}"
               device_type: vmxnet3
-            - name: '{{lab_lan1_portgroup}}'
+            - name: "{{lab_networks.lan.portgroup}}"
               device_type: vmxnet3
-            # - name: '{{lab_lan1_portgroup}}'
+            # - name: "{{lab_networks.lan.portgroup}}"
             #   device_type: vmxnet3
-            # - name: '{{lab_lan1_portgroup}}'
+            # - name: "{{lab_networks.lan.portgroup}}"
             #   device_type: vmxnet3
     ontapselecteval:
       hosts:

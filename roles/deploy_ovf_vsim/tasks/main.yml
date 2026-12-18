@@ -2,6 +2,36 @@
 - name: parse variables
   include_tasks: parse_vars.yml
 
+# A VM that is already there is left alone: absent.yml deletes the VM folders, and the build steps
+# reconfigure the VM's NICs and disks
+- name: check if vm is present in vmware inventory
+  community.vmware.vmware_guest_info:
+    hostname: '{{ vcenter_address }}'
+    username: '{{ vcenter_username }}'
+    password: '{{ vcenter_password }}'
+    validate_certs: no
+    datacenter: "{{ vcenter_datacenter }}"
+    name: "{{ vm_name }}"
+  register: vm_info
+  ignore_errors: true
+  delegate_to: localhost
+  when: host_type == "vmw"
+
+- name: print a message if vm is present and not forced
+  debug:
+    msg: "VM {{vm_name}} is already present. Use state=force to rebuild."
+  when:
+    - vm_info.instance is defined
+    - vm_info.instance|length > 0
+    - state|default('present') not in ['absent', 'force']
+
+- name: end play for this host if vm is present and not forced
+  meta: end_host
+  when:
+    - vm_info.instance is defined
+    - vm_info.instance|length > 0
+    - state|default('present') not in ['absent', 'force']
+
 - name: remove vm if state is absent or forced
   include_tasks: "{{host_type}}/absent.yml"
 
