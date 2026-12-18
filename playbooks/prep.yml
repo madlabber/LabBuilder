@@ -219,8 +219,14 @@
       - not use_vds
       - item.value.portgroup | default('') != ""
       # Already there, and maybe on a distributed switch: a standard port group with its name would
-      # take its place without reaching the network
+      # take its place without reaching the network. The next task makes it when it isn't.
       - item.value.portgroup != vm_network | default('')
+
+  - name: Create vm_network if no switch has it
+    ansible.builtin.include_tasks: "{{ project_root }}/tasks/vmw/vm_network.yml"
+    when:
+      - host_type == 'vmw'
+      - vm_network | default('', true) != ''
 
 
   # - name: VM Portgroup to all hosts in a cluster

@@ -101,14 +101,12 @@
                  + (['datastore ' ~ iso_datastore ~ ' (iso_datastore): not there, or not accessible'] if iso_datastore not in check_names else [])
                  + (['datastore ' ~ lab_vm_datastore ~ ' (lab_vm_datastore): not there, or not accessible']
                     if lab_vm_datastore not in check_names and not check_prep_datastore else [])
-                 + (['network ' ~ vm_network ~ ' (vm_network): not there']
-                    if check_networks and vm_network not in check_networks else [])
                  + lab_vds_problems | default([]) }}
             check_notes: >-
               {{ check_notes
                  + (['datastore ' ~ lab_vm_datastore ~ ': not there yet, make prep creates it']
                     if lab_vm_datastore not in check_names and check_prep_datastore else [])
-                 + (check_lab_networks | difference(check_networks)
+                 + (([vm_network] + check_lab_networks) | unique | difference(check_networks)
                     | map('regex_replace', '^', 'network ')
                     | map('regex_replace', '$', ': not there yet, make prep creates it') if check_networks else []) }}
           vars:

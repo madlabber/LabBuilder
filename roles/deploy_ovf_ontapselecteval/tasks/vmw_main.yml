@@ -2,6 +2,31 @@
 - name: locate ovf file - {{ovf_file}}
   include_tasks: locate_ovf_file.yml
 
+# vCenter refuses the import when the admin password breaks the OVA's rule (9.19.1: 8 to 16
+# characters), and vmware_deploy_ovf then waits about 10 minutes for an upload that never starts,
+# on each of its 10 tries. An OVA without the rule passes.
+- name: Read the OVA's descriptor
+  ansible.builtin.command: tar -xOf "{{ ovf_file }}" --wildcards --occurrence=1 "*.ovf"
+  register: ots_ovf
+  changed_when: false
+  delegate_to: localhost
+  when: ovf_file is search('\.ova$')
+
+- name: Check the admin password against the OVA's rule
+  ansible.builtin.assert:
+    that:
+      - ontap_password | length >= ots_password_min | int
+      - ots_password_max == '' or ontap_password | length <= ots_password_max | int
+    fail_msg: >-
+      ONTAP Select {{ ontap_version }} needs an admin password (lab_password) of {{ ots_password_min }}
+      to {{ ots_password_max }} characters, not {{ ontap_password | length }}
+    quiet: true
+  vars:
+    ots_password_rule: >-
+      {{ ots_ovf.stdout | default('') | regex_findall('<Property[^>]*ovf:key="password"[^>]*>') | first | default('') }}
+    ots_password_min: "{{ ots_password_rule | regex_findall('MinLen\\((\\d+)\\)') | first | default('0') }}"
+    ots_password_max: "{{ ots_password_rule | regex_findall('MaxLen\\((\\d+)\\)') | first | default('') }}"
+
 - name: map login variables
   set_fact:
     vcenter_address: "{{ esxi_address }}"
