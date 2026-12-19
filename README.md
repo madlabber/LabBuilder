@@ -71,6 +71,7 @@ Supported Hypervisors:
     ```
     make post lab_test
     ```
+    `make lab lab_test state=absent` removes the vApp again, with the DRS rules and groups `make post` made. A vApp that still has something in it stays.
     
 ### Using an alternate config
 You can use alternate config files to target different hosting environments.  For example you may have one environment hosted on VMware, and another environment hosted on Proxmox.
