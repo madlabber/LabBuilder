@@ -16,71 +16,100 @@ all:
       lan2:
         portgroup: "{{ lab_name }}_net2"
     lab_domain_name: "lab.test"
+    lab_domain_controller: "dc01"
     lab_runner_hostname: "ansible"   # the lab runner (roles/configure_runner); the gateway forwards SSH to it
-    lab_dc01_hostname: "dc01"
-    lab_dc01_ip: "192.168.0.11"
   children:
+    # we need the DC referenced here to make DNS records appear
+    # dc: 
+    #   hosts:
+    #     dc01:
+    #       state: present  # don't re-pave the domain controller 
+    #       ip_address: 192.168.0.11
+    #       extra_dns_records:
+    #         - { name: cluster1, ip: "192.168.0.110" }
+    #         - { name: cluster2, ip: "192.168.0.120" }
+    #         - { name: cluster3, ip: "192.168.0.130" }
+    #         - { name: cluster4, ip: "192.168.0.140" }
+    
+    # # we also need our lab runner defined here so that the gateway can forward SSH to it
+    # centos:
+    #   hosts:
+    #     ansible:
+    #       state: present # don't re-pave the lab runner
+    #       ip_address: 192.168.0.14
+
+    # This group defines vsims
     vsims:
+      vars:
+        # the test run will always repave
+        state: force
       hosts:
-        demo6-01:
-          #partner:      "demo6-02"
-          cluster_name: "demo6"
-          ovf_version:  "9.5P6"
-          cluster_mgmt_ip: 192.168.0.150
-          ip_address:      192.168.0.151
-          #partner_ip:      192.168.0.152
+        # cluster 1 is a single node with vscsi disks
+        cluster1-01:
+          cluster_name: "cluster1"
+          ovf_version:  "9.19.1"
+          cluster_mgmt_ip: 192.168.0.110
+          ip_address:      192.168.0.111
           disk_model: "vscsi"
-          shelf0_disk_size: 12288
+          shelf0_disk_size: 8192
           shelf0_disk_count: 12
-          shelf1_disk_size: 12288
+          shelf1_disk_size: 8192
           shelf1_disk_count: 12
-          fake_ssd_disk_size: 12288
+          fake_ssd_disk_size: 8192
+          adp_enabled: "true"
+          sys_serial_number: "4082368-50-7"
+          # vm_disk_provisioning: "thick"  # use this option if the datastore is vmfs
+          # bootargs:                      # additional bootargs can be set 
+          #   - "testarg=true"
+          #   - "testarg2=true"
+
+        # cluster 2 is an HA pair with vscsi disks
+        cluster2-01:
+          partner:      "cluster2-02"
+          cluster_name: "cluster2"
+          ovf_version:  "9.19.1"
+          cluster_mgmt_ip: 192.168.0.120
+          ip_address:      192.168.0.121
+          partner_ip:      192.168.0.122
+          disk_model: "vscsi"
+          shelf0_disk_size: 8192
+          shelf0_disk_count: 12
+          shelf1_disk_size: 8192
+          shelf1_disk_count: 12
+          fake_ssd_disk_size: 8192
           adp_enabled: "true"
           sys_serial_number: "4082368-50-7"
           partner_serial: "4034389-06-2"
-          #vm_disk_provisioning: "thick"
-        # demo1-03:
-        #   partner:      "demo1-04"
-        #   cluster_name: "demo1"
-        #   ovf_version:  "9.12.1"
-        #   ip_address:      192.168.0.93
-        #   partner_ip:      192.168.0.94
-        #   disk_model: "vscsi"
-        #   shelf0_disk_size: 12288
-        #   shelf0_disk_count: 12
-        #   shelf1_disk_size: 12288
-        #   shelf1_disk_count: 12
-        #   fake_ssd_disk_size: 12288
-        #   adp_enabled: "true"
-        #   sys_serial_number: "408236-85-08"
-        #   partner_serial: "408236-85-09"
+          add_nodes_by_serial: "4034389-06-2"  # a comma seperated list of nodes to add to the cluster
 
-        #   bootargs:
-        #     - "testarg=true"
-        #     - "testarg2=true"
-        # vha7-01:
-        #   ovf_version: "9.12.1"
-        #   ip_address:    192.168.0.141
-        #   cluster_name:    "demo2"
-        #   cluster_mgmt_ip: 192.168.0.140
-        #   serial_ports: true
+        # cluster 3 is a single node with simulated (vha) disks
+        cluster3-01:
+          ovf_version: "9.19.1"
+          cluster_name:    "cluster3"
+          cluster_mgmt_ip: 192.168.0.130
+          ip_address:      192.168.0.131
+          sys_serial_number: "408236-85-07"
 
-        # vha-01:
-        #   ovf_version: "9.9.1"
-        #   ip_address:    192.168.0.141
-        #   cluster_name:    "demo2"
-        #   cluster_mgmt_ip: 192.168.0.140
-        #   sys_serial_number: "408236-85-07"
-        #   add_nodes_by_serial: "408236-85-08,408236-85-09,408236-85-10"
-        # vha-02:
-        #   ovf_version: "9.9.1"
-        #   ip_address:    192.168.0.142
-        #   sys_serial_number: "408236-85-08"
-        # vha-03:
-        #   ovf_version: "9.9.1"
-        #   ip_address:    192.168.0.143
-        #   sys_serial_number: "408236-85-09"
-        # vha-04:
-        #   ovf_version: "9.9.1"
-        #   ip_address:    192.168.0.144
-        #   sys_serial_number: "408236-85-10"
+        # cluster 4 is a 2 node non-ha cluster with simulated disks
+        cluster4-01:
+          ovf_version: "9.19.1"
+          cluster_name:    "cluster4"
+          cluster_mgmt_ip: 192.168.0.140
+          ip_address:      192.168.0.141
+          sys_serial_number:   "408236-85-07"
+          add_nodes_by_serial: "4034389-06-2"
+        cluster4-02:
+          ovf_version: "9.19.1"
+          # cluster_name:    "cluster3"     # only the node that creates the cluster gets this
+          # cluster_mgmt_ip: 192.168.0.130  # and this
+          ip_address:      192.168.0.142
+          sys_serial_number: "4034389-06-2"       
+          shelf0_disk_count:     14  
+          shelf0_disk_size:      4000  # disks can be specified by size
+          shelf1_disk_count:     14  
+          shelf1_disk_size:      4000
+          shelf2_disk_count:     14  
+          shelf2_disk_type:      31    # or disks can be specified by type
+          shelf3_disk_count:     14  
+          shelf3_disk_type:      31  
+
