@@ -51,7 +51,7 @@ all:
             org.linuxdistx.NetworkMask: "{{ lab_networks.lan.cidr | ansible.utils.ipaddr('netmask') }}"
             org.linuxdistx.Gateway: "{{lab_networks.lan.gateway}}"
             org.linuxdistx.PrimaryDNS: "{{lab_networks.lan.dns[0]}}"
-            org.linuxdistx.SecondaryDNS: "{{lab_dc01_ip}}"
+            org.linuxdistx.SecondaryDNS: "{{lab_networks.lan.dns[1] | default('')}}"
     storagegrid:
       vars:
         admin_ip: 192.168.123.170
