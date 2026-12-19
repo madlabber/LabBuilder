@@ -306,7 +306,8 @@
     # Client doesn't show resource pools; the vLab Portal does.
     - name: Group the lab in a resource pool
       when:
-        - host_type | default('') == 'vmw'
+        - pve_address | default('', true) == ''
+        - esxi_address | default(esxi_hostname | default('', true), true) != ''
         - vcenter_address | default('', true) in ['', esxi_hostname | default('', true)]
       block:
         - name: Create the resource pool {{ lab_name }}

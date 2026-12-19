@@ -774,8 +774,9 @@
         stage2_vm_name: "{{lab_prefix | default('')}}{{inventory_hostname}}"
 
 # make lab with state=absent: the lab's VMs are gone, so its networks on a distributed switch go too
-# (vswitch_type: distributed). Not for part of a lab: with limit, localhost isn't in the run.
-- name: Remove the lab's networks
+# (vswitch_type: distributed), and what make post made to group the VMs. Not for part of a lab: with
+# limit, localhost isn't in the run.
+- name: Remove the lab's networks and grouping
   hosts: localhost
   gather_facts: false
   vars_files:
@@ -794,3 +795,9 @@
 
         - name: Remove them
           ansible.builtin.include_tasks: tasks/vmw/vds_remove.yml
+
+    - name: Remove the lab's vApp, DRS rule and groups, or resource pool
+      ansible.builtin.include_tasks: tasks/vmw/group_remove.yml
+      when:
+        - state | default('present') == 'absent'
+        - pve_address | default('', true) == ''

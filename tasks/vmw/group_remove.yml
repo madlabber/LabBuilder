@@ -1,0 +1,87 @@
+---
+# Teardown: remove what make post made to keep the lab's VMs together (playbooks/post.yml): the vApp,
+# the DRS rule and the DRS groups, or the resource pool on a standalone host. All by this lab's name.
+- name: Remove the lab's vApp, DRS rule and groups
+  when:
+    - vcenter_address | default('', true) not in ['', esxi_hostname | default('', true)]
+    - vcenter_cluster | default('', true) != ''
+  module_defaults:
+    group/community.vmware.vmware:
+      hostname: "{{ vcenter_address }}"
+      username: "{{ vcenter_username }}"
+      password: "{{ vcenter_password }}"
+      validate_certs: false
+      datacenter: "{{ vcenter_datacenter }}"
+      cluster_name: "{{ vcenter_cluster }}"
+  block:
+    # Removing a vApp deletes the VMs in it, and vmware_resource_pool doesn't look, so this one is
+    # pyVmomi, like the vApp step in post.yml. A vApp with anything left in it stays.
+    - name: Remove the lab's vApp if it is empty
+      ansible.builtin.command:
+        cmd: "{{ ansible_playbook_python }}"
+        stdin: |
+          import os, ssl
+          from pyVim.connect import SmartConnect, Disconnect
+          from pyVim.task import WaitForTask
+          from pyVmomi import vim
+          si = SmartConnect(host=os.environ['VMW_HOST'], user=os.environ['VMW_USER'], pwd=os.environ['VMW_PASS'],
+                            sslContext=ssl._create_unverified_context())
+          try:
+              view = si.content.viewManager.CreateContainerView(si.content.rootFolder, [vim.ClusterComputeResource], True).view
+              cluster = next(c for c in view if c.name == os.environ['VMW_CLUSTER'])
+              vapp = next((p for p in cluster.resourcePool.resourcePool
+                           if isinstance(p, vim.VirtualApp) and p.name == os.environ['LAB_VAPP']), None)
+              if not vapp:
+                  print('none')
+              elif vapp.vm or vapp.resourcePool:
+                  print('not empty')
+              else:
+                  WaitForTask(vapp.Destroy_Task())
+                  print('removed')
+          finally:
+              Disconnect(si)
+      environment:
+        VMW_HOST: "{{ vcenter_address }}"
+        VMW_USER: "{{ vcenter_username }}"
+        VMW_PASS: "{{ vcenter_password }}"
+        VMW_CLUSTER: "{{ vcenter_cluster }}"
+        LAB_VAPP: "{{ lab_name }}"
+      register: lab_vapp_removed
+      changed_when: lab_vapp_removed.stdout == 'removed'
+
+    - name: Remove the lab's DRS rule and groups
+      when: lab_vapp_removed.stdout != 'not empty'
+      block:
+        # vCenter itself drops the rules between VMs (_together, _serial_*) when the VMs are gone
+        - name: Remove the rule that keeps the lab on its host
+          community.vmware.vmware_vm_host_drs_rule:
+            drs_rule_name: "{{ lab_name }}_drs"
+            state: absent
+
+        # the module wants vms or hosts for absent too, to tell the two kinds of group apart
+        - name: Remove the lab's VM group
+          community.vmware.vmware_drs_group:
+            group_name: "{{ lab_name }}_vms"
+            vms: []
+            state: absent
+
+        - name: Remove the lab's host group
+          community.vmware.vmware_drs_group:
+            group_name: "{{ lab_name }}_host"
+            hosts: []
+            state: absent
+
+# Removing a resource pool leaves the VMs in it alone: they move to the host's own pool
+- name: Remove the lab's resource pool
+  community.vmware.vmware_resource_pool:
+    hostname: "{{ esxi_address | default(esxi_hostname, true) }}"
+    username: "{{ esxi_username }}"
+    password: "{{ esxi_password }}"
+    validate_certs: false
+    datacenter: ha-datacenter
+    parent_resource_pool: Resources
+    resource_pool: "{{ lab_name }}"
+    state: absent
+  when:
+    - esxi_address | default(esxi_hostname | default('', true), true) != ''
+    - vcenter_address | default('', true) in ['', esxi_hostname | default('', true)]
