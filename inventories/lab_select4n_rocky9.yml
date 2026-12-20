@@ -1,7 +1,7 @@
 all:
   hosts:
   vars:
-    lab_name: lab_select2n_rocky9
+    lab_name: lab_select4n_rocky9
     lab_prefix: "{{ lab_name }}_"
     lab_password: "{{ default_lab_password }}"
     lab_vm_datastore: "{{ lab_name }}"

@@ -113,7 +113,7 @@
 all:
   hosts:
   vars:
-    lab_name: lab_vsoss80
+    lab_name: lab_vsicm80
     lab_prefix: "{{ lab_name }}_"
     lab_password: VMware1!
     lab_vm_datastore: "{{ lab_name }}"
