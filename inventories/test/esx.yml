@@ -14,7 +14,7 @@ all:
         gateway: "192.168.0.1"
         dns: ["192.168.0.11"]
     lab_domain_name: "lab.local"
-    #lab_domain_controller: "dc01"
+    lab_domain_controller: "dc01"
   children:       
     esx:
       hosts:

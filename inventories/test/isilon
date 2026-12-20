@@ -1,0 +1,41 @@
+## This inventory builds upon test/main.yml
+## Includes 3 Isilon simpulator OVA deployment
+## Automated configure is not supported on these
+## Perform initial setup from the VM console
+
+all:
+  hosts:
+  vars:
+    lab_name: lab_test
+    lab_prefix: "{{ lab_name }}_"
+    lab_password: "{{ default_lab_password }}"
+    lab_vm_datastore: "{{ lab_name }}"
+    lab_networks:
+      wan:
+        portgroup: "{{ vm_network }}"
+      lan:
+        portgroup: "{{ lab_name }}_net1"
+        cidr: "192.168.0.0/24"
+        gateway: "192.168.0.1"
+        dns: ["192.168.0.11"]
+      lan2:
+        portgroup: "{{ lab_name }}_net2"
+    lab_domain_name: "lab.test"
+    lab_domain_controller: dc01
+    lab_runner_hostname: "ansible"   # the lab runner (roles/configure_runner); the gateway forwards SSH to it
+  children:
+    # This is an Isilon sim
+    # There's no automated configuration
+    # So after deployment the cluster must be setup via the vm console
+    ovf:
+      vars:
+        ovf_file: files/isilon/9.1.0.0/9.1.0.0.ova
+        ovf_networks:
+          'nat': '{{ lab_networks.lan.portgroup }}'
+          'hostonly': '{{ lab_networks.lan.portgroup }}'
+          'bridged': '{{ lab_networks.lan.portgroup }}'
+        ovf_properties:
+      hosts:
+        onefs-1:
+        onefs-2:
+        onefs-3:
