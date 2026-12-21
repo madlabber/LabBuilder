@@ -71,7 +71,7 @@ Supported Hypervisors:
     ```
     make post lab_test
     ```
-    `make lab lab_test state=absent` removes the vApp again, with the DRS rules and groups `make post` made. A vApp that still has something in it stays.
+    `make build lab_test state=absent` removes the vApp again, with the DRS rules and groups `make post` made. A vApp that still has something in it stays.
     
 ### Using an alternate config
 You can use alternate config files to target different hosting environments.  For example you may have one environment hosted on VMware, and another environment hosted on Proxmox.
@@ -88,8 +88,8 @@ You can use alternate config files to target different hosting environments.  Fo
 ### Building a portion of a blueprint
 You may want to limit the build to only a portion of a blueprint, as shown in these examples:
 ```
-make lab_test limit=server01
-make lab_test config=altconfig limit=server02,router01
+make lab_test limit=win1
+make lab_test config=altconfig limit=gateway,dc01,ansible
 ```
 
 ### Overriding the datastore in the blueprint
@@ -97,6 +97,8 @@ You may want to build the VMs in a datastore other than the one specified in the
 ```
 make build lab_test datastore=datastore1
 ```
+
+Note: To persistenly override the blueprint's per-lab datastores, set the lab_vm_datastore override in your mainvars. 
 
 ### Lab networks in a blueprint
 A blueprint can describe its networks in one `lab_networks` map instead of the flat `lab_lanN_*` variables:
