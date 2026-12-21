@@ -18,5 +18,27 @@ all:
   children:
     aiqum:
       hosts:
+        # Unified Manager on Linux (roles/configure_aiqum). Use the el8 or el9 zip that matches
+        # linux_version: 9.18P3 on Rocky 9.6 (NetApp lists RHEL 9.6 for 9.18).
         aiqum:
           ip_address: 192.168.0.28
+          linux_distro: "rocky"
+          linux_version: "9.6"
+          install_file: files/ActiveIQUnifiedManager-9.18P3-el9.zip
+
+        # Deploying from OVA is deprecated but might be needed
+        # for some old versions
+        aiqum_ova:
+          ip_address: 192.168.0.228
+          aiqum_ovf: "files/AIQUM/ActiveIQUnifiedManager-9.16RC1.ova"
+          ovf_networks:
+            'nat': '{{ lab_networks.lan.portgroup }}'
+          ovf_properties:
+            org.linuxdistx.IPV6Auto: false
+            org.linuxdistx.HostFQDN: "{{inventory_hostname}}.{{lab_domain}}"
+            org.linuxdistx.IPAddress: "{{ip_address}}"
+            org.linuxdistx.NetworkMask: "{{ lab_networks.lan.cidr | ansible.utils.ipaddr('netmask') }}"
+            org.linuxdistx.Gateway: "{{lab_networks.lan.gateway}}"
+            org.linuxdistx.PrimaryDNS: "{{lab_networks.lan.dns[0]}}"
+            org.linuxdistx.SecondaryDNS: "{{lab_networks.lan.dns[1] | default('')}}"
+
