@@ -1,0 +1,96 @@
+# lab_labbuilderdev-vmw
+#
+# Clean test lab for labbuilder development.  
+# This version includes a DC and vCenter
+#
+# RDP Jumphost is the domain controller
+# SSH jumphost is the ansible controller.
+
+all:
+  vars:
+    lab_name: "{{ (ansible_inventory_sources[0] | basename | splitext)[0] }}"
+    lab_prefix: "{{ lab_name }}_"
+    lab_password: "{{ default_lab_password }}"
+    lab_vm_datastore: "{{ lab_name }}"
+    lab_networks:
+      wan:
+        portgroup: "{{ vm_network }}"
+      lan:
+        portgroup: "{{ lab_name }}_net1"
+        cidr: "192.168.8.0/24"
+        gateway: "192.168.8.1"
+        dns: ["192.168.8.1"]
+    lab_domain_name:   "lab.test"
+    lab_runner_hostname: "ansible"   # the lab runner (roles/configure_runner); the gateway forwards SSH to it
+    lab_domain_controller: "dc01"
+    lab_files:
+      vcenter_ova:  "files/VMware-vCenter-Server-Appliance-9.1.2.0.25946533_OVF10.ova"
+      esx_iso:      "VMware-VMvisor-Installer-9.1.2.0.25946735.x86_64.iso"
+
+  hosts:
+    gateway: { ip_address: 192.168.8.1 }
+    ansible: { ip_address: 192.168.8.14 }
+    dc01:    { ip_address: 192.168.8.21 }
+    vc01:    { ip_address: 192.168.8.50 }
+    esx01:   { ip_address: 192.168.8.51 }
+
+  children:
+    pfsense:
+      hosts:
+        gateway:
+          ip_address: "{{lab_networks.lan.gateway}}"
+          interfaces:
+            wan: "{{lab_networks.wan.portgroup}}"
+            lan: "{{lab_networks.lan.portgroup}}"
+          lan:
+            address:      "{{lab_networks.lan.gateway}}"
+            netmask_cidr: "{{lab_networks.lan.cidr | ansible.utils.ipaddr('prefix')}}"
+            domain:       "{{lab_domain_name}}"
+            dns_server:   "{{lab_networks.lan.dns[0]}}"
+          rdp_jumphost: "{{ hostvars['dc01']['ip_address'] }}"
+          ssh_jumphost: "{{ hostvars['ansible']['ip_address'] }}"
+
+    dc:
+      hosts:
+        dc01:
+          version: "Server2022eval"
+          extra_files_urls:
+            - https://dl.google.com/chrome/install/googlechromestandaloneenterprise64.msi
+            - http://the.earth.li/~sgtatham/putty/0.83/w64/putty-64bit-0.83-installer.msi
+          extra_commands:
+            - MsiExec.exe /i E:\files\putty-64bit-0.83-installer.msi /qn
+            - MsiExec.exe /i E:\files\googlechromestandaloneenterprise64.msi /qn
+
+    vcenter:
+      hosts:
+        vc01:
+          vm_fqdn: "{{inventory_hostname}}.{{lab_domain}}"
+          ovf_file: "{{ lab_files.vcenter_ova }}"
+
+    esx:
+      hosts:
+        esx01:
+      vars:
+        vm_memory_mb: 65536
+        vm_num_cpus: 8
+        vm_disk1_size_gb: 1024
+        create_local_vmfs: 'True'
+        enable_ssh: 'True'
+        install_iso: "{{ lab_files.esx_iso }}"
+
+    centos:
+      hosts:
+        ansible:
+          install_ansible: true
+          install_xrdp: true
+          extra_commands:
+            - sudo dnf install -y epel-release
+            - sudo dnf install -y remmina remmina-plugins-rdp remmina-plugins-vnc
+            - sudo dnf install -y make
+            - curl -L -o /tmp/code.rpm 'https://code.visualstudio.com/sha/download?build=stable&os=linux-rpm-x64'
+            - sudo dnf install -y /tmp/code.rpm
+      vars:
+        distro: "alma"
+        version: "9"
+        install_xrdp: true
+

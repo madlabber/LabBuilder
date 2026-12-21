@@ -451,8 +451,10 @@ all:
           shelf1_disk_count: 12
           fake_ssd_disk_size: 4096
           adp_enabled: "true"
+          # cluster_setup: false # set to false to leave the node unconfigured
           # extra_commands:
           #   - cluster ha modify -configured true
+          
 
     storagegrid:
       vars:
